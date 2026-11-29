@@ -57,7 +57,15 @@
     if(window.IDLE)IDLE.start(adb,function(){view("login");$("#lerr").textContent="You were signed out after 24 hours of no activity. Please sign in again."});
     if(me.must_change){$("#gwho").textContent=me.name;$("#gerr").textContent="";view("gate");return}
     var r=await adb.rpc("agent_portal");if(r.error||!r.data||!r.data.ok){view("login");$("#lerr").textContent="We could not load your statement. Please try again.";return}
-    view("in");show(r.data,function(q){return adb.rpc("agent_portal_prices",{p_q:q})},function(id,note){return adb.rpc("agent_dispute_raise",{p_commission:id,p_note:note})})}
+    view("in");show(r.data,function(q){return adb.rpc("agent_portal_prices",{p_q:q})},function(id,note){return adb.rpc("agent_dispute_raise",{p_commission:id,p_note:note})}); coupons()}
+  async function coupons(){var r=await adb.rpc("agent_coupons"),c=r.data;if(r.error||!c||!c.enabled)return;var E=WEB.esc,box=document.getElementById("cpcard");
+    if(!box){box=document.createElement("div");box.className="card noprint";box.id="cpcard";box.style.marginBottom="16px";$("#out").insertAdjacentElement("afterbegin",box)}
+    box.innerHTML='<h3 style="margin-top:0">Your discount codes</h3><p>Give a customer one of your codes. They get a discount at checkout and the sale is credited to you. You can have up to '+c.max_codes+' codes on at a time, each up to '+c.max_pct+'% off. A code lasts 90 days.</p>'+
+      (c.coupons.length?'<div style="overflow-x:auto"><table><thead><tr><th>Code</th><th>Discount</th><th>Used</th><th>Until</th><th></th></tr></thead><tbody>'+c.coupons.map(function(x){return '<tr><td><b>'+E(x.code)+'</b></td><td>'+Number(x.pct)+'%</td><td>'+x.uses+'</td><td>'+E(x.ends_on||"")+'</td><td>'+(x.active?'<button class="btn sm ghost" data-off="'+x.id+'" type="button">Switch off</button>':"Off")+'</td></tr>'}).join("")+'</tbody></table></div>':'<p>No codes yet.</p>')+
+      '<form id="cpf" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input name="code" placeholder="New code, e.g. MARY5" maxlength="16" required style="text-transform:uppercase"><input name="pct" type="number" min="1" max="'+c.max_pct+'" step="1" placeholder="% off" required style="width:90px"><button class="btn sm">Make code</button></form><p class="msg" id="cpmsg" role="status"></p>';
+    box.querySelector("#cpf").onsubmit=async function(e){e.preventDefault();var f=e.target,m=box.querySelector("#cpmsg"),x=await adb.rpc("agent_coupon_add",{p_code:f.code.value,p_pct:Number(f.pct.value)});if(x.error){m.className="msg bad";m.textContent=x.error.message;return}coupons()};
+    box.onclick=async function(e){var o=e.target.closest("[data-off]");if(!o)return;var x=await adb.rpc("agent_coupon_off",{p_id:Number(o.dataset.off)});if(x.error){box.querySelector("#cpmsg").textContent=x.error.message;return}coupons()}}
+
   $("#lf").onsubmit=async function(e){e.preventDefault();var f=e.target,err=$("#lerr");err.textContent="";
     var em=phoneToEmail(f.phone.value);if(!adb||!adb.auth){err.textContent="This page is not switched on yet. Please call 0711 952 924.";return}
     if(!em){err.textContent="Enter your phone number, for example 0712 345 678.";return}
