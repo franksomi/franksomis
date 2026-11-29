@@ -7,5 +7,6 @@ Disallow: /checkout.html
 Disallow: /print.html
 Disallow: /track.html
 Disallow: /agent.html
+Disallow: /my.html
 
 Sitemap: https://www.franksomi.com/sitemap.xml

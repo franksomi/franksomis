@@ -31,23 +31,24 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="web.js"></script>
 <script>
 (function(){
-  var E=WEB.esc,K=WEB.kes,$=WEB.$,zones=[],lines=[],disc=0,cpcode="",cfg={cod_max:0,free_over:0,deposit_pct:50};WEB.chrome("shop.html");(function(){var c=WEB.ref.get(),i=document.querySelector("[name=agent_code]");if(c&&i&&!i.value)i.value=c})();
+  var E=WEB.esc,K=WEB.kes,$=WEB.$,zones=[],lines=[],disc=0,bdisc=0,bnames=[],cpcode="",cfg={cod_max:0,free_over:0,deposit_pct:50};WEB.chrome("shop.html");(function(){var c=WEB.ref.get(),i=document.querySelector("[name=agent_code]");if(c&&i&&!i.value)i.value=c})();
   function subtotal(){return lines.filter(function(l){return!l.gone}).reduce(function(s,l){return s+l.price*l.qty},0)}
   function curZone(){return zones.find(function(z){return String(z.id)===$("#zone").value})}
-  function fee(){var f=document.querySelector('input[name=ful]:checked');if(!f||f.value==="pickup")return 0;var z=curZone(),sub=subtotal()-disc;if(!z)return 0;
+  function fee(){var f=document.querySelector('input[name=ful]:checked');if(!f||f.value==="pickup")return 0;var z=curZone(),sub=subtotal()-disc-bdisc;if(!z)return 0;
     if((Number(z.free_over)>0&&sub>=Number(z.free_over))||(Number(cfg.free_over)>0&&sub>=Number(cfg.free_over)))return 0;return Number(z.fee)}
-  function payRules(){var f=document.querySelector('input[name=ful]:checked'),del=f&&f.value==="delivery",z=curZone(),sub=subtotal()-disc,oo=lines.some(function(l){return l.avail==="on_order"}),why="";
+  function payRules(){var f=document.querySelector('input[name=ful]:checked'),del=f&&f.value==="delivery",z=curZone(),sub=subtotal()-disc-bdisc,oo=lines.some(function(l){return l.avail==="on_order"}),why="";
     if(oo)why="Items we order in for you are paid for by M-Pesa when you place the order.";
     else if(del&&z&&z.cod===false)why="Pay on delivery is not available in this area. Please pay by M-Pesa.";
     else if(del&&Number(cfg.cod_max)>0&&sub+fee()>Number(cfg.cod_max))why="Pay on delivery is for orders up to "+K(cfg.cod_max)+". Please pay by M-Pesa.";
     var r=document.querySelector("input[name=pay][value=on_delivery]");r.disabled=!!why;if(why&&r.checked)document.querySelector("input[name=pay][value=mpesa_now]").checked=true;
     var n=$("#codwhy");if(!n){n=document.createElement("small");n.id="codwhy";n.style.cssText="display:block;color:var(--mut);margin-top:6px";r.closest("label").parentNode.appendChild(n)}n.textContent=why}
   function sums(){var sub=subtotal(),fe=fee();payRules();
-    $("#totals").innerHTML='<div class="sumrow"><span>Items</span><span>'+K(sub)+'</span></div>'+(disc>0?'<div class="sumrow"><span>Coupon '+E(cpcode)+'</span><span>−'+K(disc)+'</span></div>':"")+'<div class="sumrow"><span>Delivery</span><span>'+(fee()?K(fe):"Free")+'</span></div><div class="sumrow t"><span>Total</span><span>'+K(sub-disc+fe)+'</span></div>'+(lines.some(function(l){return l.avail==="on_order"})?'<div class="sumrow"><span>Deposit to pay now ('+Number(cfg.deposit_pct)+'%)</span><b>'+K(Math.ceil((sub-disc+fe)*Number(cfg.deposit_pct)/100))+'</b></div>':"");return sub-disc+fe}
+    $("#totals").innerHTML='<div class="sumrow"><span>Items</span><span>'+K(sub)+'</span></div>'+(bdisc>0?'<div class="sumrow"><span>Bundle saving'+(bnames.length?' ('+E(bnames.join(", "))+')':'')+'</span><span>−'+K(bdisc)+'</span></div>':"")+(disc>0?'<div class="sumrow"><span>Coupon '+E(cpcode)+'</span><span>−'+K(disc)+'</span></div>':"")+'<div class="sumrow"><span>Delivery</span><span>'+(fee()?K(fe):"Free")+'</span></div><div class="sumrow t"><span>Total</span><span>'+K(sub-disc-bdisc+fe)+'</span></div>'+(lines.some(function(l){return l.avail==="on_order"})?'<div class="sumrow"><span>Deposit to pay now ('+Number(cfg.deposit_pct)+'%)</span><b>'+K(Math.ceil((sub-disc-bdisc+fe)*Number(cfg.deposit_pct)/100))+'</b></div>':"");return sub-disc-bdisc+fe}
   function ful(){var f=document.querySelector('input[name=ful]:checked').value;$("#addr").hidden=f==="pickup";$("#cod").textContent=f==="pickup"?"Pay at pickup":"Pay on delivery";sums()}
   async function init(){
     if(!WEB.db){$("#co").innerHTML='<div class="card empty">The online shop is not switched on yet. Please order by <a href="'+WEB.waLink("Hello Franksomi, I would like to order")+'">WhatsApp</a>.</div>';return}
     lines=await WEB.cartLines();
+    try{var bp=await WEB.db.rpc("shop_bundle_preview",{p:{items:lines.filter(function(l){return!l.gone}).map(function(l){return{id:Number(l.id),qty:l.qty}})}});if(bp.data){bdisc=Number(bp.data.discount)||0;bnames=bp.data.names||[]}}catch(_){}
     if(!lines.length){$("#co").innerHTML='<div class="card empty"><img src="media/emblem.png" alt="">Your cart is empty.<br><a class="btn" href="shop.html" style="margin-top:14px">Browse the shop</a></div>';return}
     $("#lines").innerHTML=lines.map(function(l){return '<div class="sumrow"><span>'+E(l.title)+' × '+l.qty+(l.gone?' <b style="color:var(--bad)">(no longer available: remove it)</b>':"")+'</span><span>'+K(l.price*l.qty)+'</span></div>'}).join("");
     var z=await WEB.db.rpc("shop_zones");zones=z.data||[];var dz=zones.filter(function(x){return x.kind==="delivery"}),pk=zones.filter(function(x){return x.kind==="pickup"})[0];

@@ -9,6 +9,7 @@
 <main id="main" class="wrap" style="padding-bottom:70px">
   <div class="toolbar"><input id="q" type="search" placeholder="Search products…" aria-label="Search products"><select id="sort" aria-label="Sort"><option value="feat">Popular first</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="az">Name A to Z</option></select><a href="track.html" class="btn sm blue" style="margin-left:auto">Track my order</a></div>
   <div class="cats" id="cats" role="group" aria-label="Categories"></div><div class="cats" id="subs" role="group" aria-label="Subcategories" style="margin-top:8px"></div>
+  <section id="bundles" hidden style="margin-top:22px" aria-label="Bundles and kits"></section>
   <div class="products" id="grid" style="margin-top:22px" aria-live="polite"><div class="empty" style="grid-column:1/-1">Loading products…</div></div>
 </main>
 <div id="siteFooter"></div>
@@ -21,6 +22,12 @@
     var l=all.filter(function(p){return(cat==="All"||p.category===cat)&&(!sub||p.subcategory===sub)&&(!q||(p.title+" "+(p.descr||"")+" "+(p.category||"")+" "+(p.subcategory||"")+" "+(p.brand||"")).toLowerCase().indexOf(q)>=0)});
     l.sort(function(a,b){return s==="low"?a.price-b.price:s==="high"?b.price-a.price:s==="az"?a.title.localeCompare(b.title):(b.featured-a.featured)||a.title.localeCompare(b.title)});
     grid.innerHTML=l.length?l.map(WEB.card).join(""):'<div class="empty" style="grid-column:1/-1"><img src="media/emblem.png" alt="">Nothing matches. Try another word, or ask us on <a href="'+WEB.waLink("Hello Franksomi, do you have ")+'">WhatsApp</a>.</div>'}
+  function showBundles(){if(!WEB.db)return;Promise.resolve(WEB.db.rpc("shop_bundles")).then(function(r){var bs=(r&&r.data)||[],box=document.getElementById("bundles");if(!bs.length)return;
+    box.innerHTML='<h2 style="font-size:1.3rem;margin:0 0 10px">Bundles and kits: buy together and save</h2><div class="products">'+bs.map(function(b){var save=Number(b.list)-Number(b.price);
+      return '<article class="prod" style="padding:14px;gap:8px"><span class="badge" style="position:static;align-self:flex-start">Save '+WEB.kes(save)+'</span><h3 style="margin:4px 0">'+WEB.esc(b.name)+'</h3>'+(b.blurb?'<p style="margin:0;color:var(--mut)">'+WEB.esc(b.blurb)+'</p>':"")+
+      '<ul style="margin:6px 0;padding-left:18px">'+(b.items||[]).map(function(i){return '<li>'+(i.qty>1?i.qty+' × ':"")+WEB.esc(i.title)+'</li>'}).join("")+'</ul><div class="buy"><span class="price">'+WEB.kes(b.price)+' <s style="color:var(--mut);font-size:.85em">'+WEB.kes(b.list)+'</s></span><button class="btn sm" data-kit="'+b.id+'" type="button">Add kit</button></div></article>'}).join("")+'</div>';
+    box.hidden=false;box.onclick=function(e){var k=e.target.closest("[data-kit]");if(!k)return;var b=bs.find(function(x){return String(x.id)===k.dataset.kit});(b.items||[]).forEach(function(i){WEB.cart.add(i.id,i.qty,20)});WEB.openCart()}}).catch(function(){})}
+  showBundles();
   WEB.products().then(function(r){
     if(r.offline||r.error||!r.list.length){grid.innerHTML='<div class="empty" style="grid-column:1/-1"><img src="media/emblem.png" alt="">'+(r.offline?"The online shop is being set up.":r.error?"We could not load the shop just now. Please try again.":"New stock is being added.")+' Ask us on <a href="'+WEB.waLink("Hello Franksomi, what do you have in stock?")+'">WhatsApp</a>.</div>';return}
     all=r.list;var cs=["All"].concat(Array.from(new Set(all.map(function(p){return p.category}).filter(Boolean))).sort());

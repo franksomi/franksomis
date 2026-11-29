@@ -49,17 +49,22 @@
     safe(() => localStorage.setItem("fk_pc", JSON.stringify(Object.fromEntries(list.map(p => [p.id, p])))));
     return (_prods = { list });
   }
+  // a visit or an add-to-cart, counted for the owner's Shop insights (never blocks the page)
+  const sid = () => safe(() => { let v = sessionStorage.getItem("fk_sid"); if (!v) { v = Math.random().toString(36).slice(2, 12); sessionStorage.setItem("fk_sid", v); } return v; }, "");
+  function ev(kind, id) { try { if (db && id) Promise.resolve(db.rpc("shop_event", { p_kind: kind, p_item: Number(id), p_sid: sid() })).catch(() => {}); } catch (_) {} }
+  const starsTxt = r => { r = Math.round(Number(r) || 0); return "★★★★★".slice(0, r) + "☆☆☆☆☆".slice(0, 5 - r); };
+  const rateTag = p => Number(p.reviews) > 0 ? `<div class="rate" style="font-size:.82rem;color:#b45309" title="${esc(p.rating)} out of 5">★ ${esc(p.rating)} <span style="color:var(--mut)">(${Number(p.reviews)})</span></div>` : "";
   const cachedProduct = id => safe(() => (JSON.parse(localStorage.getItem("fk_pc") || "{}"))[id]);
   const maxQty = p => p.avail === "in_stock" ? Math.min(20, p.available) : p.avail === "on_order" ? 20 : 0;
   const priceTxt = p => p.avail === "quote" ? "Request a quote" : kes(p.price);
   const card = p => `<article class="prod" data-id="${p.id}" tabindex="0" aria-label="${esc(p.title)}"><div class="img">${picture(p)}${p.avail === "on_order" ? '<span class="badge low">On order</span>' : p.avail === "quote" ? '<span class="badge low">Quote</span>' : p.featured ? '<span class="badge">Popular</span>' : p.available <= 3 ? `<span class="badge low">Only ${p.available} left</span>` : ""}</div>
-    <div class="body"><span class="cat-l">${esc(p.category || "")}</span><h3>${esc(p.title)}</h3><div class="buy"><span class="price">${priceTxt(p)}</span><button class="btn sm" data-add="${p.id}" type="button">${p.avail === "quote" ? "Ask" : "Add"}</button></div></div></article>`;
+    <div class="body"><span class="cat-l">${esc(p.category || "")}</span><h3>${esc(p.title)}</h3>${rateTag(p)}<div class="buy"><span class="price">${priceTxt(p)}</span><button class="btn sm" data-add="${p.id}" type="button">${p.avail === "quote" ? "Ask" : "Add"}</button></div></div></article>`;
 
   // ---- cart (kept in this browser only) ----
   const cart = {
     get() { return safe(() => JSON.parse(localStorage.getItem("fk_cart") || "{}"), {}); },
     set(c) { safe(() => localStorage.setItem("fk_cart", JSON.stringify(c))); root.dispatchEvent(new Event("cart")); },
-    add(id, n = 1, max = 20) { const c = this.get(); c[id] = Math.min(max, Math.max(1, (Number(c[id]) || 0) + n)); this.set(c); },
+    add(id, n = 1, max = 20) { ev("cart", id); const c = this.get(); c[id] = Math.min(max, Math.max(1, (Number(c[id]) || 0) + n)); this.set(c); },
     setQty(id, n, max = 20) { const c = this.get(); if (n < 1) delete c[id]; else c[id] = Math.min(max, n); this.set(c); },
     remove(id) { const c = this.get(); delete c[id]; this.set(c); }, clear() { this.set({}); },
     count() { return Object.values(this.get()).reduce((s, n) => s + Number(n || 0), 0); }
@@ -176,6 +181,18 @@
   }
   async function openCart() { $("#drawer").classList.add("open"); await drawCart(); }
 
+  // reviews and "often bought with", shown under a product (in the dialog and on the product's own page)
+  async function productExtras(p, revEl, relEl, open) {
+    try {
+      if (revEl) { const r = await db.rpc("shop_reviews_for", { p_item: Number(p.id) }), rows = r.data || [];
+        if (rows.length) revEl.innerHTML = `<h3 style="font-size:1.05rem;margin:14px 0 6px">What buyers say</h3>` + rows.slice(0, 6).map(x => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:8px 0"><span style="color:#b45309" aria-label="${x.rating} out of 5">${starsTxt(x.rating)}</span> <b>${esc(x.name)}</b>${x.body ? `<p style="margin:4px 0">${esc(x.body)}</p>` : ""}${x.reply ? `<p style="margin:4px 0;color:var(--mut)"><b>Franksomi:</b> ${esc(x.reply)}</p>` : ""}</div>`).join(""); }
+      if (relEl) { const r = await db.rpc("shop_related", { p_item: Number(p.id) }), ids = r.data || [], all = (await products()).list, by = Object.fromEntries(all.map(x => [String(x.id), x]));
+        const rel = ids.map(i => by[String(i)]).filter(Boolean).slice(0, 4);
+        if (rel.length) { relEl.innerHTML = `<h3 style="font-size:1.05rem;margin:14px 0 6px">You may also like</h3><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${rel.map(x => `<button type="button" data-rel-id="${esc(x.id)}" class="btn line sm" style="color:var(--txt);text-align:left;white-space:normal">${esc(x.title)}<br><b>${priceTxt(x)}</b></button>`).join("")}</div>`;
+          relEl.onclick = e => { const b = e.target.closest("[data-rel-id]"); if (b && open) open(by[b.dataset.relId]); }; } }
+    } catch (_) {}
+  }
+
   // product detail dialog
   function showProduct(p) {
     let dlg = $("#pdlg"); if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "pdlg"; document.body.appendChild(dlg); }
@@ -188,7 +205,9 @@
     dlg.innerHTML = `<div class="pd" style="position:relative"><button class="x" aria-label="Close" data-x>×</button><div><div class="img" id="pmain">${picture(p)}</div>${gal}</div><div class="info"><span class="cat-l" style="color:var(--mut)">${esc([p.category, p.subcategory].filter(Boolean).join(" › "))}${p.brand ? " · " + esc(p.brand) : ""}</span><h2 style="font-size:1.5rem">${esc(p.title)}</h2>
       <div class="price" style="font-size:1.6rem">${priceTxt(p)}</div><p style="color:var(--mut)">${esc(p.descr || "Genuine, tested before you leave. Pay by M-Pesa or on delivery.")}</p>${specs}
       <p style="margin:0">${status}</p>${act}
-      <a href="${waLink("Hello Franksomi, I'm interested in: " + p.title)}" target="_blank" rel="noopener" style="font-size:.9rem">Ask about this on WhatsApp</a></div></div>`;
+      <a href="${waLink("Hello Franksomi, I'm interested in: " + p.title)}" target="_blank" rel="noopener" style="font-size:.9rem">Ask about this on WhatsApp</a>
+      <a href="product.html?id=${encodeURIComponent(p.id)}" style="font-size:.9rem">Open this product's own page</a><div data-rev></div><div data-rel></div></div></div>`;
+    ev("view", p.id); productExtras(p, dlg.querySelector("[data-rev]"), dlg.querySelector("[data-rel]"), np => showProduct(np));
     let n = 1; dlg.onclick = e => { if (e.target === dlg || e.target.closest("[data-x]")) dlg.close(); const d = e.target.closest("[data-d]"); if (d) { n = Math.min(max, Math.max(1, n + Number(d.dataset.d))); $("#pq").textContent = n; }
       const pi = e.target.closest("[data-pic]"); if (pi) { $("#pmain").innerHTML = `<img src="${esc(pics[Number(pi.dataset.pic)])}" alt="${esc(p.title)}">`; } };
     if (!q) $("#padd").onclick = () => { cart.add(p.id, n, max); dlg.close(); openCart(); };
@@ -260,6 +279,6 @@
     set(c) { c = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12); if (c.length < 4) return; try { localStorage.setItem("fk_ref", JSON.stringify({ c, t: Date.now() })); } catch (_) {} }
   };
   try { const q = new URLSearchParams(location.search).get("ref"); if (q) ref.set(q); } catch (_) {}
-  const api = { maxQty, ref, receipt, W, esc, kes, waLink, $, db, configured: !!db, svgIcon, iconFor, art, picture, products, card, cart, cartLines, chrome, openCart, showProduct, wireProducts, payOrder, safe };
+  const api = { maxQty, ref, receipt, W, esc, kes, waLink, $, db, configured: !!db, svgIcon, iconFor, art, picture, products, card, cart, ev, starsTxt, rateTag, productExtras, priceTxt, cartLines, chrome, openCart, showProduct, wireProducts, payOrder, safe };
   root.WEB = api; if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Product | Franksomi Solution Ltd</title><meta name="description" content="Buy from Franksomi Solution Ltd, Meru, Kenya. Tested before you leave. Pay by M-Pesa or on delivery."><meta name="theme-color" content="#0E152B">
+<link rel="icon" href="media/emblem.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700;800&display=swap"><link rel="stylesheet" href="web.css">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><a class="skip" href="#main">Skip to content</a><div id="siteHeader"></div>
+
+<main id="main" class="wrap" style="padding:26px 18px 70px;max-width:980px">
+  <nav aria-label="Breadcrumb" style="font-size:.9rem;margin-bottom:14px"><a href="shop.html">Shop</a> › <span id="crumb"></span></nav>
+  <div id="pp"><div class="empty">Loading…</div></div>
+</main>
+<div id="siteFooter"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="web.js"></script>
+<script>
+(function(){
+  var E=WEB.esc,K=WEB.kes,$=WEB.$;WEB.chrome("shop.html");
+  var id=new URLSearchParams(location.search).get("id")||"",SITE="https://www.franksomi.com/";
+  function meta(sel,attr,val){var m=document.querySelector(sel);if(!m){m=document.createElement(sel.indexOf("link")===0?"link":"meta");var mm=sel.match(/\[(\w+)="([^"]+)"\]/);m.setAttribute(mm[1],mm[2]);document.head.appendChild(m)}m.setAttribute(attr,val)}
+  function seo(p){
+    var url=SITE+"product.html?id="+encodeURIComponent(p.id),desc=(p.descr||(p.title+" from Franksomi Solution Ltd, Meru, Kenya. Tested before you leave. Pay by M-Pesa or on delivery.")).slice(0,300),img=p.image||(p.images&&p.images[0])||"";
+    if(img&&!/^https?:/.test(img))img=SITE+img.replace(/^\//,"");
+    document.title=p.title+" | Franksomi Solution Ltd";meta('meta[name="description"]',"content",desc);meta('link[rel="canonical"]',"href",url);
+    meta('meta[property="og:title"]',"content",p.title);meta('meta[property="og:description"]',"content",desc);meta('meta[property="og:url"]',"content",url);meta('meta[property="og:type"]',"content","product");if(img)meta('meta[property="og:image"]',"content",img);
+    var j={"@context":"https://schema.org","@type":"Product",name:p.title,description:desc,category:[p.category,p.subcategory].filter(Boolean).join(" > ")||undefined,sku:"FS-"+p.id,url:url};
+    if(img)j.image=[img].concat((p.images||[]).map(function(u){return /^https?:/.test(u)?u:SITE+u.replace(/^\//,"")}));if(p.brand)j.brand={"@type":"Brand",name:p.brand};
+    if(p.avail!=="quote")j.offers={"@type":"Offer",priceCurrency:"KES",price:String(p.price),url:url,availability:p.avail==="in_stock"?"https://schema.org/InStock":"https://schema.org/PreOrder",seller:{"@type":"Organization",name:"Franksomi Solution Ltd"}};
+    if(Number(p.reviews)>0)j.aggregateRating={"@type":"AggregateRating",ratingValue:String(p.rating),reviewCount:String(p.reviews)};
+    var bc={"@context":"https://schema.org","@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:"Shop",item:SITE+"shop.html"},{"@type":"ListItem",position:2,name:p.title,item:url}]};
+    [j,bc].forEach(function(o){var s=document.createElement("script");s.type="application/ld+json";s.textContent=JSON.stringify(o);document.head.appendChild(s)})}
+  function draw(p){
+    var max=WEB.maxQty(p),q=p.avail==="quote",oo=p.avail==="on_order",pics=[p.image].concat(p.images||[]).filter(Boolean),n=1;$("#crumb").textContent=p.title;
+    var specs=(p.specs||[]).length?'<table style="width:100%;border-collapse:collapse;font-size:.92rem">'+p.specs.map(function(x){return '<tr><th style="text-align:left;font-weight:600;padding:3px 8px 3px 0;vertical-align:top">'+E(x.k)+'</th><td>'+E(x.v)+'</td></tr>'}).join("")+'</table>':"";
+    $("#pp").innerHTML='<div class="card" style="display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))"><div><div class="img" id="pmain" style="aspect-ratio:1/1;overflow:hidden;border-radius:12px">'+WEB.picture(p)+'</div>'+(pics.length>1?'<div style="display:flex;gap:6px;padding:8px 0;overflow-x:auto">'+pics.map(function(u,i){return '<img src="'+E(u)+'" alt="Photo '+(i+1)+'" data-pic="'+i+'" style="width:54px;height:54px;object-fit:cover;border-radius:8px;cursor:pointer">'}).join("")+'</div>':"")+'</div>'+
+      '<div style="display:flex;flex-direction:column;gap:10px"><span style="color:var(--mut)">'+E([p.category,p.subcategory].filter(Boolean).join(" › "))+(p.brand?" · "+E(p.brand):"")+'</span><h1 style="font-size:1.6rem;margin:0">'+E(p.title)+'</h1>'+WEB.rateTag(p)+'<div class="price" style="font-size:1.7rem">'+WEB.priceTxt(p)+'</div>'+
+      '<p style="margin:0;color:var(--mut)">'+E(p.descr||"Genuine, tested before you leave. Pay by M-Pesa or on delivery.")+'</p>'+specs+
+      '<p style="margin:0">'+(q?'<span class="pill">Price on request</span>':oo?'<span class="pill">Available on order'+(p.lead?" · "+E(p.lead):"")+'</span>':p.available<=5?'<span class="pill">Only '+p.available+' left</span>':'<span class="pill ok">In stock</span>')+'</p>'+
+      (q?'<a class="btn" href="shop.html?p='+encodeURIComponent(p.id)+'">Ask for a quote</a>':'<div style="display:flex;gap:12px;align-items:center"><span class="qty"><button data-d="-1" aria-label="Fewer" type="button">−</button><span id="pq">1</span><button data-d="1" aria-label="More" type="button">+</button></span><button class="btn" id="padd" type="button">'+(oo?"Order it":"Add to cart")+'</button></div>')+
+      '<a href="'+WEB.waLink("Hello Franksomi, I'm interested in: "+p.title)+'" target="_blank" rel="noopener">Ask about this on WhatsApp</a><div id="rev"></div><div id="rel"></div></div></div>';
+    $("#pp").onclick=function(e){var d=e.target.closest("[data-d]");if(d){n=Math.min(max,Math.max(1,n+Number(d.dataset.d)));$("#pq").textContent=n}var pi=e.target.closest("[data-pic]");if(pi)$("#pmain").innerHTML='<img src="'+E(pics[Number(pi.dataset.pic)])+'" alt="'+E(p.title)+'" style="width:100%;height:100%;object-fit:cover">'};
+    if(!q)$("#padd").onclick=function(){WEB.cart.add(p.id,n,max);WEB.openCart()};
+    WEB.ev("view",p.id);WEB.productExtras(p,$("#rev"),$("#rel"),function(x){location.href="product.html?id="+encodeURIComponent(x.id)});seo(p)}
+  WEB.products().then(function(r){var p=(r.list||[]).find(function(x){return String(x.id)===id});
+    if(!p){document.title="Product not found | Franksomi Solution Ltd";$("#pp").innerHTML='<div class="card empty"><img src="media/emblem.png" alt="">We could not find that product. It may have sold out or been removed.<br><a class="btn" href="shop.html" style="margin-top:14px">See the shop</a></div>';return}draw(p)});
+})();
+</script><script>if("serviceWorker" in navigator && location.protocol.startsWith("http")) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script></body></html>
