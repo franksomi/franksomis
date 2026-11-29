@@ -17,7 +17,7 @@ const roleName = r => (ROLES.find(x => x[0] === r) || [0, r])[1];
 const can = p => !!me && String(p).split("+").every(x => (me.perms || []).includes(x));
 const pm = (def, a) => def.perm === "suppliers" ? (a === "view" || can("suppliers.edit")) : can(def.perm + "." + a);
 let accounts = [];
-let me = null, lists = { item_type: [], brand: [], stock_type: [] }, stockItems = [], suppliers = [];
+let me = null, lists = { item_type: [], brand: [], stock_type: [] }, stockItems = [], suppliers = [], shopCats = [];
 
 function toast(m) { const t = $("#toast"); t.textContent = m; t.style.display = "block"; setTimeout(() => t.style.display = "none", 3000); }
 const must = r => { if (r.error) { toast(r.error.message); throw r.error; } return r.data; };
@@ -51,7 +51,9 @@ const T = {
     fields: [["description", "Description (keep unique)", "text", { req: 1, full: 1 }], ["stock_type", "Type", "list:stock_type", { req: 1 }], ["qty_received", "Qty received (total in)", "number"],
       ["unit_cost", "Unit cost (KES)", "number", { owner: 1 }], ["selling_price", "Selling price (KES)", "number"], ["supplier_id", "Supplier", "supplier"], ["reorder_level", "Reorder level", "number"], ["notes", "Notes", "text", { full: 1 }],
       ["shop_visible", "Sell this item in the online shop (needs a selling price and stock)", "check"], ["shop_featured", "Show as Popular on the website", "check"],
-      ["shop_title", "Shop name (leave empty to use the description)", "text"], ["shop_image", "Photo (web address, or choose a file to upload)", "image", { full: 1 }], ["shop_desc", "Shop description (one or two sentences)", "text", { full: 1 }]] },
+      ["shop_avail", "How the shop sells it", "pairs:in_stock=In stock (sold from the stock you hold)|on_order=Available on order (we order it in; customer pays first)|quote=Request a quote (no price shown; the customer sends an enquiry)", { def: "in_stock" }], ["shop_lead", "Lead time shown for on-order items (for example 3 to 5 days)", "text"],
+      ["shop_title", "Shop name (leave empty to use the description)", "text"], ["shop_brand", "Brand", "text"], ["shop_category_id", "Shop category (set up under Shop categories)", "shopcat"], ["shop_image", "Main photo (web address, or choose a file to upload)", "image", { full: 1 }],
+      ["shop_images", "More photos (up to 6, one web address per line; choose files to add them)", "gallery", { full: 1 }], ["shop_desc", "Shop description (one or two sentences)", "text", { full: 1 }], ["shop_specs", "Specifications (one per line, like  Power: 20W)", "textarea", { full: 1 }]] },
   jobs: { title: "Field Jobs", view: "v_jobs", perm: "jobs", table: "field_jobs", order: "id", print: "fieldcard", mpay: "job", margin: 1,
     cols: [["job_no", "Job No.", "cp"], ["started_on", "Started"], ["client_name", "Client"], ["site", "Site"], ["job_type", "Type"], ["contract_price", "Price", "n"], ["paid", "Paid", "n"], ["balance", "Balance", "n"], ["job_profit", "Job profit", "n", "owner"], ["status", "Stage", "tag"]],
     fields: [["started_on", "Date started", "date", { today: 1 }], ["client_name", "Client name", "text", { req: 1 }], ["contact", "Contact", "text"], ["site", "Site / location", "text"],
@@ -81,7 +83,7 @@ const T = {
 const NAV = [["dashboard", "Dashboard"], ["repairs", "Repairs", "repairs.view"], ["sales", "Sales", "sales.view"], ["orders", "Shop orders", "orders.view"], ["enquiries", "Enquiries", "orders.view"], ["requests", "Customer requests", "requests.view"], ["chat", "Live chat", "chat.use"], ["accounts", "Credit accounts", "accounts.view"], ["services", "Printing & Cyber", "services.view"], ["jobs", "Field Jobs", "jobs.view"],
   ["docs", "Quotes / Invoices / Receipts", "docs.view"], ["contracts", "Contracts", "docs.view"], ["unpaid", "Unpaid invoices", "docs.view"], ["airtime", "Airtime", "airtime.sell"], ["loyalty", "Loyalty points", "loyalty.use"], ["agents", "Agents", "agents.view"], ["quotes", "Open quotes", "docs.view"], ["equipment", "Client equipment", "equipment.view"], ["till", "Till payments", "income.add"], ["wifi", "Landlord WiFi", "reports.view"], ["income", "Income", "income.view"], ["expenses", "Expenses", "expenses.view"], ["staffpay", "Staff pay", "payroll.manage"], ["inventory", "Inventory", "inventory.view"],
   ["mpay", "M-Pesa checkout", "mpay.use"], ["sms", "SMS messages", "sms.manage"], ["health", "Business health", "finance.view+costs.view"], ["assets", "Assets", "finance.view"], ["money", "Money & loans", "finance.view"], ["eod", "End of day", "eod.view"], ["monthly", "Monthly report", "reports.view+costs.view"], ["summary", "Year summary", "reports.view+costs.view"],
-  ["mpesa", "M-Pesa reconcile", "reconcile.use"], ["suppliers", "Suppliers"], ["payables", "Supplier payables", "payables.view"], ["lists", "Lists", "lists.manage"], ["zones", "Delivery areas", "shop.manage"], ["audit", "Activity log", "audit.view"], ["vault", "Company documents", "vault.manage"], ["projects", "Website projects", "projects.manage"], ["policies", "Website text & hours", "settings.manage"], ["users", "Users & roles", "users.manage"]];
+  ["mpesa", "M-Pesa reconcile", "reconcile.use"], ["suppliers", "Suppliers"], ["payables", "Supplier payables", "payables.view"], ["lists", "Lists", "lists.manage"], ["zones", "Delivery areas", "shop.manage"], ["shopcats", "Shop categories", "shop.manage"], ["audit", "Activity log", "audit.view"], ["vault", "Company documents", "vault.manage"], ["projects", "Website projects", "projects.manage"], ["policies", "Website text & hours", "settings.manage"], ["users", "Users & roles", "users.manage"]];
 const navFor = () => NAV.filter(n => !n[2] || can(n[2]));
 
 // ---- form widgets -----------------------------------------------------------
@@ -100,6 +102,10 @@ function widget([k, l, t, o = {}], v) {
   else if (t.startsWith("list:")) { const id = "dl_" + k; inner = `<input name="${k}" list="${id}" value="${esc(val)}" ${req} autocomplete="off"><datalist id="${id}">${lists[t.slice(5)].map(x => `<option value="${esc(x.value)}">`).join("")}</datalist>`; }
   else if (t === "stock") inner = `<select name="${k}"><option value=""></option>${stockItems.map(i => `<option value="${i.id}" ${String(i.id) === String(val) ? "selected" : ""}>${esc(i.code)} – ${esc(i.description)} (${i.on_hand} in stock)</option>`).join("")}</select>`;
   else if (t === "service") inner = `<select name="${k}" required data-svc><option value=""></option>${catalog.map(c => `<option value="${esc(c.name)}" data-price="${c.default_price}" ${c.name === val ? "selected" : ""}>${esc(c.name)} (${esc(c.unit)})</option>`).join("")}</select>`;
+  else if (t.startsWith("pairs:")) { const sv = val || o.def || ""; inner = `<select name="${k}">${t.slice(6).split("|").map(x => { const [a, ...b] = x.split("="); return `<option value="${esc(a)}" ${a === sv ? "selected" : ""}>${esc(b.join("="))}</option>`; }).join("")}</select>`; }
+  else if (t === "shopcat") { const top = shopCats.filter(c => !c.parent_id); inner = `<select name="${k}"><option value=""></option>${top.flatMap(c => [[c, c.name], ...shopCats.filter(x => x.parent_id === c.id).map(x => [x, c.name + " › " + x.name])]).map(([c, n]) => `<option value="${c.id}" ${String(c.id) === String(val) ? "selected" : ""}>${esc(n)}${c.active ? "" : " (hidden)"}</option>`).join("")}</select>`; }
+  else if (t === "textarea") inner = `<textarea name="${k}" rows="3" maxlength="1500">${esc(val)}</textarea>`;
+  else if (t === "gallery") return `<label class="${cls}">${esc(l)}<textarea name="${k}" rows="3" placeholder="https://…">${esc(Array.isArray(v) ? v.join("\n") : (val || ""))}</textarea><input type="file" accept="image/*" multiple data-gal="${k}"><small data-gmsg="${k}" style="color:var(--mut)"></small></label>`;
   else if (t === "supplier") inner = `<select name="${k}"><option value=""></option>${suppliers.map(s => `<option value="${s.id}" ${String(s.id) === String(val) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>`;
   return `<label class="${cls}">${esc(l)}${inner}</label>`;
 }
@@ -110,8 +116,9 @@ function readForm(form, fields) {
     if (t === "account" && !form.elements[k]) continue;
     if (t === "check") { out[k] = form.elements[k].checked; continue; }
     if (t.startsWith("multi:")) { out[k] = [...form.querySelectorAll(`input[name="${k}"]:checked`)].map(x => x.value); continue; }
+    if (t === "gallery") { out[k] = form.elements[k].value.split(/\n/).map(x => x.trim()).filter(Boolean); continue; }
     const raw = form.elements[k].value.trim();
-    out[k] = raw === "" ? null : (t === "number" || t === "stock" || t === "supplier" || t === "account") ? Number(raw) : raw;
+    out[k] = raw === "" ? null : (t === "number" || t === "stock" || t === "supplier" || t === "account" || t === "shopcat") ? Number(raw) : raw;
   }
   return out;
 }
@@ -279,6 +286,19 @@ async function openForm(key, row) {
     if (up.error) { msg.textContent = "Upload failed: " + up.error.message + " (run database/shop_storage.sql once, see the guide)"; return; }
     const url = db.storage.from("shop").getPublicUrl(path).data.publicUrl; f.elements[inp.dataset.img].value = url;
     const pv = f.querySelector(`[data-prev="${inp.dataset.img}"]`); pv.src = url; pv.style.display = ""; msg.textContent = "Uploaded.";
+  });
+  f.querySelectorAll("[data-gal]").forEach(inp => inp.onchange = async () => {
+    const ta = f.elements[inp.dataset.gal], msg = f.querySelector(`[data-gmsg="${inp.dataset.gal}"]`), cur = ta.value.split(/\n/).map(x => x.trim()).filter(Boolean);
+    if (!db.storage) { msg.textContent = "Photo upload is not available here. Paste web addresses instead."; return; }
+    for (const file of [...inp.files]) {
+      if (cur.length >= 6) { msg.textContent = "Six photos is the most."; break; }
+      if (file.size > 3 * 1024 * 1024) { msg.textContent = file.name + " is over 3 MB, skipped."; continue; }
+      msg.textContent = "Uploading " + file.name + "…"; const path = "gallery/" + Date.now() + "-" + file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60);
+      const up = await db.storage.from("shop").upload(path, file, { contentType: file.type, upsert: false });
+      if (up.error) { msg.textContent = "Upload failed: " + up.error.message + " (run database/shop_storage.sql once)"; return; }
+      cur.push(db.storage.from("shop").getPublicUrl(path).data.publicUrl); ta.value = cur.join("\n");
+    }
+    inp.value = ""; if (cur.length) msg.textContent = cur.length + " photo(s) listed. Save the item to keep them.";
   });
   if (key === "sales" && !row && f.elements.item_id) f.elements.item_id.addEventListener("change", () => {
     const it = stockItems.find(i => String(i.id) === f.elements.item_id.value), up = f.elements.unit_price; if (!it) return;
@@ -474,6 +494,7 @@ async function tablePage(key) {
 
 
 // ---- online shop orders -----------------------------------------------------
+const ORDER_SIDE = ["Awaiting stock"];
 const ORDER_FLOW = { delivery: ["Placed", "Confirmed", "Packed", "Dispatched", "Out for delivery", "Delivered"], pickup: ["Placed", "Confirmed", "Packed", "Ready for pickup", "Collected"] };
 const orderNo = id => "ORD-" + String(id).padStart(4, "0");
 const trackUrl = no => new URL("track.html", (window.APP_CONFIG && APP_CONFIG.SITE_URL) || location.href).href.split("?")[0] + "?order=" + encodeURIComponent(no);
@@ -510,12 +531,12 @@ function orderDialog(o, items) {
       <tr><td colspan="3">Delivery fee</td><td class="n">${kes(o.delivery_fee)}</td></tr><tr><td colspan="3"><b>Total</b></td><td class="n"><b>${kes(o.total)}</b></td></tr></tbody></table></div>
     <label>Paid so far (KES) <small>(M-Pesa prompts add themselves; type cash you received)</small><input name="paid" type="number" min="0" step="1" value="${Number(o.paid)}" ${canEdit && !done ? "" : "disabled"}></label>
     <div style="align-self:end;padding-bottom:10px">${o.account_id ? `<b>Billed to credit account ACC-${String(o.account_id).padStart(4, "0")}</b>${o.lpo_no ? " · LPO " + esc(o.lpo_no) : ""}: nothing to collect. When you mark it ${o.fulfil === "pickup" ? "Collected" : "Delivered"} it is charged to the account.` : `Balance to collect: <b>${kes(bal)}</b> · ${o.pay_method === "mpesa_now" ? "customer chose M-Pesa now" : "customer pays on " + (o.fulfil === "pickup" ? "pickup" : "delivery")}`}</div>
-    <label>Stage (customer sees this)<select name="status" ${dis}>${[...flow, "Cancelled"].map(s => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+    <label>Stage (customer sees this)<select name="status" ${dis}>${[...flow.slice(0, 1), ...ORDER_SIDE, ...flow.slice(1), "Cancelled"].map(s => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}</select></label>
     <label>Message to customer (shown on the tracking page)<input name="customer_note" value="${esc(o.customer_note || "")}" ${dis}></label>
     ${o.fulfil === "delivery" ? `<label>Rider / courier name<input name="courier" value="${esc(o.courier || "")}" ${dis}></label><label>Rider / courier phone<input name="courier_phone" value="${esc(o.courier_phone || "")}" ${dis}></label><label class="full">Courier reference / waybill (optional)<input name="tracking_ref" value="${esc(o.tracking_ref || "")}" ${dis}></label>` : ""}
     <label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="sms_optout" ${o.sms_optout ? "checked" : ""} style="width:auto" ${canEdit ? "" : "disabled"}> Do NOT send this customer SMS updates</label>
     ${done ? `<p class="full" style="color:var(--mut)">Delivered orders are final: the sale and stock were recorded on ${esc(o.delivered_on || "")}.</p>` : ""}</div>
-    <div class="bar" style="margin-top:14px">${canEdit && !done ? `<button class="btn" value="save">Save</button>` : ""}${canEdit && !done && o.status !== "Cancelled" && flow.indexOf(o.status) < flow.length - 1 ? `<button class="btn" style="background:#12b76a" value="next">Save and move to “${flow[flow.indexOf(o.status) + 1]}”</button>` : ""}
+    <div class="bar" style="margin-top:14px">${canEdit && !done ? `<button class="btn" value="save">Save</button>` : ""}${canEdit && !done && o.status !== "Cancelled" && (flow.indexOf(o.status) < flow.length - 1 || o.status === "Awaiting stock") ? `<button class="btn" style="background:#12b76a" value="next">Save and move to “${o.status === "Awaiting stock" ? "Confirmed" : flow[flow.indexOf(o.status) + 1]}”</button>` : ""}
       ${can("mpay.use") && bal > 0 && o.status !== "Cancelled" ? `<button class="btn" type="button" id="opay" style="background:#12b76a">M-Pesa prompt</button>` : ""}<a class="btn wabtn" target="_blank" rel="noopener" href="https://wa.me/${ph.replace(/^0/, "254")}?text=${encodeURIComponent(`Hello ${String(o.customer_name).split(" ")[0]}, about your Franksomi order ${no}: ${trackUrl(no)}`)}">WhatsApp</a>
       ${can("orders.delete") ? `<button class="btn warn" value="del" formnovalidate>Delete</button>` : ""}<button class="btn ghost" value="cancel" formnovalidate>Close</button></div>`;
   const dlg = $("#dlg"); const op = $("#opay"); if (op) op.onclick = () => { dlg.close(); mpayDialog({ phone: o.phone, amount: Math.floor(bal), ref: no, purpose: "Shop order " + no, auto: true, name: o.customer_name }); };
@@ -523,7 +544,7 @@ function orderDialog(o, items) {
     const act = e.submitter && e.submitter.value; if (act === "cancel" || !act) return;
     e.preventDefault();
     if (act === "del") { if (!confirm("Delete this order for good? Use Cancelled instead if you want to keep a record.")) return; const r = await db.from("shop_orders").delete().eq("id", o.id); if (r.error) return toast(r.error.message); dlg.close(); return route(); }
-    const el = f.elements; let status = el.status.value; if (act === "next") status = flow[flow.indexOf(o.status) + 1];
+    const el = f.elements; let status = el.status.value; if (act === "next") status = o.status === "Awaiting stock" ? "Confirmed" : flow[flow.indexOf(o.status) + 1];
     const paid = Number(el.paid.value || 0);
     if (status === "Cancelled" && Number(o.paid) > 0 && !confirm(`The customer already paid KES ${kes(o.paid)}. Cancel anyway? You must refund them yourself by M-Pesa.`)) return;
     if (["Delivered", "Collected"].includes(status) && !confirm(`Mark ${no} as ${status.toLowerCase()}?\nThis records the sale, takes the items out of stock${Number(o.total) - paid > 0 ? `, and counts the unpaid KES ${kes(Number(o.total) - paid)} as cash received` : ""}. It cannot be undone.`)) return;
@@ -537,17 +558,23 @@ function orderDialog(o, items) {
 }
 async function zonesPage() {
   const z = must(await db.from("delivery_zones").select("*").order("sort", { ascending: true })) || [];
+  const pol = (await db.rpc("shop_policy")).data || { hold_minutes: 0, cod_max: 0, free_over: 0 };
   $("#view").innerHTML = `<h2>Delivery areas</h2><p style="color:var(--mut);margin-top:0">What customers choose at checkout on the website. The fee is added to the order. “Pickup” areas are free collections at the shop. Switch an area off to hide it. These fees are examples: set your own.</p>
-    <div class="wrap"><table><thead><tr><th>Area</th><th>Kind</th><th>Fee (KES)</th><th>Delivery time shown</th><th>Order</th><th>On</th><th></th></tr></thead><tbody>${z.map(x => `<tr data-z="${x.id}"><td><input name="name" value="${esc(x.name)}"></td>
+    <div class="wrap"><table><thead><tr><th>Area</th><th>Kind</th><th>Fee (KES)</th><th>Delivery time shown</th><th title="Customers may choose pay on delivery in this area">Cash on delivery</th><th title="Delivery is free when the items come to this amount or more (0 = off)">Free over (KES)</th><th>Order</th><th>On</th><th></th></tr></thead><tbody>${z.map(x => `<tr data-z="${x.id}"><td><input name="name" value="${esc(x.name)}"></td>
       <td><select name="kind"><option value="delivery" ${x.kind === "delivery" ? "selected" : ""}>Delivery</option><option value="pickup" ${x.kind === "pickup" ? "selected" : ""}>Pickup</option></select></td><td><input name="fee" type="number" min="0" step="1" value="${x.fee}" style="width:100px"></td>
-      <td><input name="eta" value="${esc(x.eta || "")}"></td><td><input name="sort" type="number" step="1" value="${x.sort}" style="width:70px"></td><td><input name="active" type="checkbox" ${x.active ? "checked" : ""} style="width:auto"></td><td><button class="btn sm" data-save>Save</button> <button class="btn sm warn" data-del>Delete</button></td></tr>`).join("")}</tbody></table></div>
-    <form id="zadd" class="bar"><input name="name" placeholder="New area (for example Estate X, by rider)" required><input name="fee" type="number" min="0" step="1" placeholder="Fee" style="width:100px" required><input name="eta" placeholder="Delivery time, e.g. Same day"><button class="btn sm">Add area</button></form>`;
+      <td><input name="eta" value="${esc(x.eta || "")}"></td><td><input name="cod_allowed" type="checkbox" ${x.cod_allowed ? "checked" : ""} style="width:auto"></td><td><input name="free_over" type="number" min="0" step="1" value="${x.free_over || 0}" style="width:100px"></td><td><input name="sort" type="number" step="1" value="${x.sort}" style="width:70px"></td><td><input name="active" type="checkbox" ${x.active ? "checked" : ""} style="width:auto"></td><td><button class="btn sm" data-save>Save</button> <button class="btn sm warn" data-del>Delete</button></td></tr>`).join("")}</tbody></table></div>
+    <h3 style="margin-top:26px">Shop rules</h3><p style="color:var(--mut);margin-top:0">Zero switches a rule off. These apply to every area on top of the area settings above.</p>
+    <form id="spol" class="grid"><label>Pay on delivery only up to (KES)<input name="cod_max" type="number" min="0" step="1" value="${pol.cod_max}"></label><label>Free delivery on every order over (KES)<input name="free_over" type="number" min="0" step="1" value="${pol.free_over}"></label>
+      <label>Release unpaid M-Pesa orders after (minutes)<input name="hold_minutes" type="number" min="0" max="1440" step="1" value="${pol.hold_minutes}"></label><div style="align-self:end;color:var(--mut);padding-bottom:10px">0 = keep the items held until staff cancel the order (how the shop worked before). Pay-on-delivery orders are never released automatically.</div><div class="full"><button class="btn sm">Save rules</button></div></form>
+    <form id="zadd" class="bar" style="margin-top:22px"><input name="name" placeholder="New area (for example Estate X, by rider)" required><input name="fee" type="number" min="0" step="1" placeholder="Fee" style="width:100px" required><input name="eta" placeholder="Delivery time, e.g. Same day"><button class="btn sm">Add area</button></form>`;
   $("#view").onclick = async e => {
     const tr = e.target.closest("tr[data-z]"); if (!tr) return; const g = n => tr.querySelector(`[name=${n}]`);
-    if (e.target.closest("[data-save]")) { const r = await db.from("delivery_zones").update({ name: g("name").value.trim(), kind: g("kind").value, fee: Number(g("fee").value || 0), eta: g("eta").value.trim() || null, sort: Number(g("sort").value || 0), active: g("active").checked }).eq("id", Number(tr.dataset.z)); return r.error ? toast(r.error.message) : toast("Saved"); }
+    if (e.target.closest("[data-save]")) { const r = await db.from("delivery_zones").update({ name: g("name").value.trim(), kind: g("kind").value, fee: Number(g("fee").value || 0), eta: g("eta").value.trim() || null, cod_allowed: g("cod_allowed").checked, free_over: Number(g("free_over").value || 0) || null, sort: Number(g("sort").value || 0), active: g("active").checked }).eq("id", Number(tr.dataset.z)); return r.error ? toast(r.error.message) : toast("Saved"); }
     if (e.target.closest("[data-del]") && confirm("Delete this area? Past orders keep their own copy of the name.")) { const r = await db.from("delivery_zones").delete().eq("id", Number(tr.dataset.z)); return r.error ? toast(r.error.message) : zonesPage(); }
   };
-  $("#view").onsubmit = async e => { e.preventDefault(); const f = e.target; const r = await db.from("delivery_zones").insert({ name: f.name.value.trim(), kind: "delivery", fee: Number(f.fee.value), eta: f.eta.value.trim() || null, sort: 50 }); if (r.error) toast(r.error.message); else zonesPage(); };
+  $("#view").onsubmit = async e => { e.preventDefault(); const f = e.target;
+    if (f.id === "spol") { const r = await db.rpc("shop_policy_set", { p_hold: Number(f.hold_minutes.value || 0), p_cod_max: Number(f.cod_max.value || 0), p_free_over: Number(f.free_over.value || 0) }); return r.error ? toast(r.error.message) : toast("Saved"); }
+    const r = await db.from("delivery_zones").insert({ name: f.name.value.trim(), kind: "delivery", fee: Number(f.fee.value), eta: f.eta.value.trim() || null, sort: 50 }); if (r.error) toast(r.error.message); else zonesPage(); };
 }
 
 // ---- dashboard --------------------------------------------------------------
@@ -1982,6 +2009,7 @@ async function refreshLookups() {
   lists = { item_type: li.filter(x => x.kind === "item_type"), brand: li.filter(x => x.kind === "brand"), stock_type: li.filter(x => x.kind === "stock_type") };
   stockItems = must(await db.from("v_stock").select("id,code,description,on_hand,selling_price,stock_type,unit_cost").order("code")) || [];
   suppliers = must(await db.from("suppliers").select("id,name").order("name")) || [];
+  try { shopCats = (await db.from("shop_categories").select("*").order("sort").order("name")).data || []; } catch (_) { shopCats = []; }   // before script 34 is run the table is not there yet
   accounts = [];
   if (can("accounts.view")) { let ar = await db.from("credit_accounts").select("id,name,active,credit_limit,kra_pin").order("name"); if (ar.error) ar = await db.from("credit_accounts").select("id,name,active,credit_limit").order("name"); accounts = must(ar) || []; }
   catalog = (must(await db.from("service_catalog").select("*").order("name")) || []).filter(c => c.active !== false);
@@ -1994,7 +2022,7 @@ async function route() {
   if (nv && nv[2] && !can(nv[2]) && !(k === "suppliers")) { $("#view").innerHTML = `<h2>Not allowed</h2><p>Your role (${esc(roleName(me.role))}) does not include this page. Ask the owner if you need it.</p>`; return; }
   const decorate = () => { const h = document.querySelector("#view > h2"); if (h) { const w = document.createElement("div"); w.className = "pagehead"; w.innerHTML = BRAND.icon(k, 22); h.replaceWith(w); w.appendChild(h); } };
   try { if (k === "dashboard") await dashboard(); else if (k === "lists") await listsPage(); else if (k === "docs") await docsPage(); else if (k === "eod") await eodPage(); else if (k === "monthly") await monthlyPage(); else if (k === "summary") await summaryPage();
-    else if (k === "contracts") await contractsPage(); else if (k === "unpaid") await unpaidPage(); else if (k === "requests") { if (typeof requestsPage !== "function") $("#view").innerHTML = '<div class="card"><h2>Page file missing</h2><p>Upload <b>requests.js</b> from the v40 <b>site</b> folder, then press Ctrl+F5.</p></div>'; else await requestsPage(); } else if (k === "loyalty" || k === "agents") { if (typeof loyaltyPage !== "function") $("#view").innerHTML = '<div class="card"><h2>Page file missing</h2><p>The website host does not have the new file <b>loyalty.js</b> (or an old copy is cached). Upload every file from the v35 <b>site</b> folder, including <b>loyalty.js</b> and <b>kopokopo.js</b>, then press Ctrl+F5.</p></div>'; else if (k === "loyalty") await loyaltyPage(); else await agentsPage(); } else if (k === "airtime") { if (typeof airtimePage !== "function") $("#view").innerHTML = '<div class="card"><h2>Page file missing</h2><p>The website host does not have the new file <b>airtime.js</b> (or an old copy is cached). Upload every file from the v37 <b>site</b> folder, then press Ctrl+F5.</p></div>'; else await airtimePage(); } else if (k === "health") await healthPage(); else if (k === "assets") await assetsPage(); else if (k === "money") await moneyPage(); else if (k === "staffpay") await staffPayPage(); else if (k === "mpesa") await mpesaPage(); else if (k === "mpay") await mpayPage(); else if (k === "sms") await smsPage(); else if (k === "orders") await ordersPage(); else if (k === "accounts") await accountsPage(); else if (k === "quotes") await quotesPage(); else if (k === "equipment") await equipmentPage(); else if (k === "till") await tillPage(); else if (k === "wifi") await wifiPage(); else if (k === "vault") await vaultPage(); else if (k === "projects") await projectsPage(); else if (k === "policies") await policiesPage(); else if (k === "payables") await payablesPage(); else if (k === "chat") await chatPage(); else if (k === "zones") await zonesPage(); else if (k === "audit") await auditPage(); else if (k === "users") await usersPage(); else if (T[k]) await tablePage(k); decorate(); } catch (e) { console.error(e); }
+    else if (k === "contracts") await contractsPage(); else if (k === "unpaid") await unpaidPage(); else if (k === "requests") { if (typeof requestsPage !== "function") $("#view").innerHTML = '<div class="card"><h2>Page file missing</h2><p>Upload <b>requests.js</b> from the v40 <b>site</b> folder, then press Ctrl+F5.</p></div>'; else await requestsPage(); } else if (k === "loyalty" || k === "agents") { if (typeof loyaltyPage !== "function") $("#view").innerHTML = '<div class="card"><h2>Page file missing</h2><p>The website host does not have the new file <b>loyalty.js</b> (or an old copy is cached). Upload every file from the v35 <b>site</b> folder, including <b>loyalty.js</b> and <b>kopokopo.js</b>, then press Ctrl+F5.</p></div>'; else if (k === "loyalty") await loyaltyPage(); else await agentsPage(); } else if (k === "airtime") { if (typeof airtimePage !== "function") $("#view").innerHTML = '<div class="card"><h2>Page file missing</h2><p>The website host does not have the new file <b>airtime.js</b> (or an old copy is cached). Upload every file from the v37 <b>site</b> folder, then press Ctrl+F5.</p></div>'; else await airtimePage(); } else if (k === "health") await healthPage(); else if (k === "assets") await assetsPage(); else if (k === "money") await moneyPage(); else if (k === "staffpay") await staffPayPage(); else if (k === "mpesa") await mpesaPage(); else if (k === "mpay") await mpayPage(); else if (k === "sms") await smsPage(); else if (k === "orders") await ordersPage(); else if (k === "accounts") await accountsPage(); else if (k === "quotes") await quotesPage(); else if (k === "equipment") await equipmentPage(); else if (k === "till") await tillPage(); else if (k === "wifi") await wifiPage(); else if (k === "vault") await vaultPage(); else if (k === "projects") await projectsPage(); else if (k === "policies") await policiesPage(); else if (k === "payables") await payablesPage(); else if (k === "chat") await chatPage(); else if (k === "zones") await zonesPage(); else if (k === "shopcats") await shopCatsPage(); else if (k === "audit") await auditPage(); else if (k === "users") await usersPage(); else if (T[k]) await tablePage(k); decorate(); } catch (e) { console.error(e); }
 }
 async function start() {
   const { data: { session } } = await db.auth.getSession();
@@ -2036,3 +2064,20 @@ $("#logout").onclick = async () => { if (window.IDLE) IDLE.stop(); clearInterval
 if (/error_description|otp_expired|access_denied/.test(location.hash)) { $("#loginMsg").textContent = "That sign-in link has expired or was already used. Ask the owner to send you a new one."; history.replaceState(null, "", location.pathname); }
 window.addEventListener("hashchange", () => me && route());
 start();
+
+// ---- shop categories (two levels: category, then subcategory) ----
+async function shopCatsPage() {
+  const rows = must(await db.from("shop_categories").select("*").order("sort").order("name")) || []; shopCats = rows;
+  const counts = {}; (must(await db.from("v_stock").select("shop_category_id")) || []).forEach(r => { if (r.shop_category_id) counts[r.shop_category_id] = (counts[r.shop_category_id] || 0) + 1; });
+  const top = rows.filter(c => !c.parent_id), kids = id => rows.filter(c => c.parent_id === id);
+  const tr = (c, sub) => `<tr data-c="${c.id}"><td style="${sub ? "padding-left:28px" : ""}"><input name="name" value="${esc(c.name)}"></td><td><input name="sort" type="number" step="1" value="${c.sort}" style="width:70px"></td><td><input name="active" type="checkbox" ${c.active ? "checked" : ""} style="width:auto"></td><td class="n">${counts[c.id] || 0}</td><td><button class="btn sm" data-save>Save</button> <button class="btn sm warn" data-del>Delete</button></td></tr>`;
+  $("#view").innerHTML = `<h2>Shop categories</h2><p style="color:var(--mut);margin-top:0">How the website groups products. Pick a category on each inventory item. Items without one appear under their stock type. A category can have subcategories, and no more levels.</p>
+    <div class="wrap"><table><thead><tr><th>Name</th><th>Order</th><th>Shown</th><th>Items</th><th></th></tr></thead><tbody>${top.map(c => tr(c, false) + kids(c.id).map(k => tr(k, true)).join("")).join("") || '<tr><td colspan="5"><div class="empty">No categories yet.</div></td></tr>'}</tbody></table></div>
+    <form id="cadd" class="bar"><input name="name" placeholder="New category name" required maxlength="40"><select name="parent"><option value="">Top level</option>${top.map(c => `<option value="${c.id}">Inside ${esc(c.name)}</option>`).join("")}</select><button class="btn sm">Add</button></form>`;
+  $("#view").onclick = async e => {
+    const t = e.target.closest("tr[data-c]"); if (!t) return; const g = n => t.querySelector(`[name=${n}]`), id = Number(t.dataset.c);
+    if (e.target.closest("[data-save]")) { const r = await db.from("shop_categories").update({ name: g("name").value.trim(), sort: Number(g("sort").value || 0), active: g("active").checked }).eq("id", id); return r.error ? toast(r.error.message) : toast("Saved"); }
+    if (e.target.closest("[data-del]") && confirm("Delete this category? Items in it go back to their stock type.")) { const r = await db.from("shop_categories").delete().eq("id", id); return r.error ? toast(r.error.message.includes("foreign key") ? "Delete its subcategories first." : r.error.message) : shopCatsPage(); }
+  };
+  $("#view").onsubmit = async e => { e.preventDefault(); const f = e.target; const r = await db.from("shop_categories").insert({ name: f.name.value.trim(), parent_id: f.parent.value ? Number(f.parent.value) : null, sort: 50 }); if (r.error) toast(r.error.message.includes("shop_categories_u") ? "That name is already used there." : r.error.message); else shopCatsPage(); };
+}

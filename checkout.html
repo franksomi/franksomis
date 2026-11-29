@@ -30,9 +30,18 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="web.js"></script>
 <script>
 (function(){
-  var E=WEB.esc,K=WEB.kes,$=WEB.$,zones=[],lines=[];WEB.chrome("shop.html");(function(){var c=WEB.ref.get(),i=document.querySelector("[name=agent_code]");if(c&&i&&!i.value)i.value=c})();
-  function fee(){var f=document.querySelector('input[name=ful]:checked');if(!f||f.value==="pickup")return 0;var z=zones.find(function(z){return String(z.id)===$("#zone").value});return z?Number(z.fee):0}
-  function sums(){var sub=lines.filter(function(l){return!l.gone}).reduce(function(s,l){return s+l.price*l.qty},0),fe=fee();
+  var E=WEB.esc,K=WEB.kes,$=WEB.$,zones=[],lines=[],cfg={cod_max:0,free_over:0};WEB.chrome("shop.html");(function(){var c=WEB.ref.get(),i=document.querySelector("[name=agent_code]");if(c&&i&&!i.value)i.value=c})();
+  function subtotal(){return lines.filter(function(l){return!l.gone}).reduce(function(s,l){return s+l.price*l.qty},0)}
+  function curZone(){return zones.find(function(z){return String(z.id)===$("#zone").value})}
+  function fee(){var f=document.querySelector('input[name=ful]:checked');if(!f||f.value==="pickup")return 0;var z=curZone(),sub=subtotal();if(!z)return 0;
+    if((Number(z.free_over)>0&&sub>=Number(z.free_over))||(Number(cfg.free_over)>0&&sub>=Number(cfg.free_over)))return 0;return Number(z.fee)}
+  function payRules(){var f=document.querySelector('input[name=ful]:checked'),del=f&&f.value==="delivery",z=curZone(),sub=subtotal(),oo=lines.some(function(l){return l.avail==="on_order"}),why="";
+    if(oo)why="Items we order in for you are paid for by M-Pesa when you place the order.";
+    else if(del&&z&&z.cod===false)why="Pay on delivery is not available in this area. Please pay by M-Pesa.";
+    else if(del&&Number(cfg.cod_max)>0&&sub+fee()>Number(cfg.cod_max))why="Pay on delivery is for orders up to "+K(cfg.cod_max)+". Please pay by M-Pesa.";
+    var r=document.querySelector("input[name=pay][value=on_delivery]");r.disabled=!!why;if(why&&r.checked)document.querySelector("input[name=pay][value=mpesa_now]").checked=true;
+    var n=$("#codwhy");if(!n){n=document.createElement("small");n.id="codwhy";n.style.cssText="display:block;color:var(--mut);margin-top:6px";r.closest("label").parentNode.appendChild(n)}n.textContent=why}
+  function sums(){var sub=subtotal(),fe=fee();payRules();
     $("#totals").innerHTML='<div class="sumrow"><span>Items</span><span>'+K(sub)+'</span></div><div class="sumrow"><span>Delivery</span><span>'+(fee()?K(fe):"Free")+'</span></div><div class="sumrow t"><span>Total</span><span>'+K(sub+fe)+'</span></div>';return sub+fe}
   function ful(){var f=document.querySelector('input[name=ful]:checked').value;$("#addr").hidden=f==="pickup";$("#cod").textContent=f==="pickup"?"Pay at pickup":"Pay on delivery";sums()}
   async function init(){
@@ -44,10 +53,10 @@
     $("#fulfil").innerHTML=(dz.length?'<label class="opt"><input type="radio" name="ful" value="delivery" checked><span><b>Delivery</b><small>To your door. The fee depends on your area.</small></span></label>':"")+
       '<label class="opt"><input type="radio" name="ful" value="pickup" '+(dz.length?"":"checked")+'><span><b>Pick up at the shop (free)</b><small>'+E(pk&&pk.eta||"We tell you when it is ready.")+'</small></span></label>';
     $("#zone").innerHTML=dz.map(function(x){return '<option value="'+x.id+'">'+E(x.name)+' · '+K(x.fee)+(x.eta?" · "+E(x.eta):"")+'</option>'}).join("");
-    document.querySelectorAll("input[name=ful]").forEach(function(r){r.onchange=ful});$("#zone").onchange=sums;ful();
+    document.querySelectorAll("input[name=ful]").forEach(function(r){r.onchange=ful});$("#zone").onchange=sums;var cg=await WEB.db.rpc("shop_config");if(cg.data)cfg=cg.data;ful();
     try{var last=JSON.parse(localStorage.getItem("fk_me")||"null");if(last){$("#f").name.value=last.name||"";$("#f").phone.value=last.phone||""}}catch(_){}
   }
-  var BAD={name:"Please enter your name.",phone:"Please enter a valid Safaricom phone number (for example 0712 345 678).",no_items:"Your cart is empty.",zone:"Please choose a delivery area.",address:"Please add your delivery address.",too_many:"Too many orders from this phone just now. Please call us on 0711 952 924.",bad_qty:"One quantity is not valid.",bad_request:"Something in the form is not right. Please check it and try again."};
+  var BAD={name:"Please enter your name.",phone:"Please enter a valid Safaricom phone number (for example 0712 345 678).",no_items:"Your cart is empty.",zone:"Please choose a delivery area.",cod:"Pay on delivery is not available for this order. Please choose M-Pesa.",pay_now:"Items we order in for you must be paid by M-Pesa.",quote:"One item in your cart is sold by quote only. Please remove it and ask for a quote from the shop page.",address:"Please add your delivery address.",too_many:"Too many orders from this phone just now. Please call us on 0711 952 924.",bad_qty:"One quantity is not valid.",bad_request:"Something in the form is not right. Please check it and try again."};
   $("#f").onsubmit=async function(e){e.preventDefault();var f=e.target,err=$("#err"),btn=$("#place");err.className="msg";err.textContent="";
     if(lines.some(function(l){return l.gone})){err.className="msg bad";err.textContent="Please remove the unavailable item from your cart (shop page, cart).";return}
     var fl=document.querySelector('input[name=ful]:checked').value,pay=f.pay.value;btn.disabled=true;btn.textContent="Placing your order…";

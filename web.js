@@ -45,13 +45,15 @@
     if (!db) return (_prods = { list: [], offline: true });
     const r = await db.rpc("shop_products");
     if (r.error) return (_prods = { list: [], error: true });
-    const list = (r.data || []).map(p => ({ ...p, price: Number(p.price), available: Number(p.available) }));
+    const list = (r.data || []).map(p => ({ avail: "in_stock", images: [], specs: [], ...p, price: Number(p.price), available: Number(p.available) }));
     safe(() => localStorage.setItem("fk_pc", JSON.stringify(Object.fromEntries(list.map(p => [p.id, p])))));
     return (_prods = { list });
   }
   const cachedProduct = id => safe(() => (JSON.parse(localStorage.getItem("fk_pc") || "{}"))[id]);
-  const card = p => `<article class="prod" data-id="${p.id}" tabindex="0" aria-label="${esc(p.title)}"><div class="img">${picture(p)}${p.featured ? '<span class="badge">Popular</span>' : p.available <= 3 ? `<span class="badge low">Only ${p.available} left</span>` : ""}</div>
-    <div class="body"><span class="cat-l">${esc(p.category || "")}</span><h3>${esc(p.title)}</h3><div class="buy"><span class="price">${kes(p.price)}</span><button class="btn sm" data-add="${p.id}" type="button">Add</button></div></div></article>`;
+  const maxQty = p => p.avail === "in_stock" ? Math.min(20, p.available) : p.avail === "on_order" ? 20 : 0;
+  const priceTxt = p => p.avail === "quote" ? "Request a quote" : kes(p.price);
+  const card = p => `<article class="prod" data-id="${p.id}" tabindex="0" aria-label="${esc(p.title)}"><div class="img">${picture(p)}${p.avail === "on_order" ? '<span class="badge low">On order</span>' : p.avail === "quote" ? '<span class="badge low">Quote</span>' : p.featured ? '<span class="badge">Popular</span>' : p.available <= 3 ? `<span class="badge low">Only ${p.available} left</span>` : ""}</div>
+    <div class="body"><span class="cat-l">${esc(p.category || "")}</span><h3>${esc(p.title)}</h3><div class="buy"><span class="price">${priceTxt(p)}</span><button class="btn sm" data-add="${p.id}" type="button">${p.avail === "quote" ? "Ask" : "Add"}</button></div></div></article>`;
 
   // ---- cart (kept in this browser only) ----
   const cart = {
@@ -65,7 +67,7 @@
   async function cartLines() {
     const c = cart.get(), ids = Object.keys(c); if (!ids.length) return [];
     const all = await products(), by = Object.fromEntries(all.list.map(p => [p.id, p]));
-    return ids.map(id => { const p = by[id]; return p ? { ...p, qty: Math.min(Number(c[id]), p.available) } : { id, gone: true, qty: Number(c[id]), title: (cachedProduct(id) || {}).title || "Item no longer available", price: 0, available: 0 }; });
+    return ids.map(id => { const p = by[id]; return p && p.avail !== "quote" ? { ...p, max: maxQty(p), qty: Math.min(Number(c[id]), maxQty(p)) } : { id, gone: true, qty: Number(c[id]), title: (cachedProduct(id) || {}).title || "Item no longer available", price: 0, available: 0 }; });
   }
 
   // ---- header, footer, cart drawer ----
@@ -167,29 +169,38 @@
     const L = await cartLines(), el = $("#cartLines"), ft = $("#cartFoot"); if (!el) return;
     if (!L.length) { el.innerHTML = `<div class="empty"><img src="media/emblem.png" alt="">Your cart is empty.<br><a href="shop.html">Browse the shop</a></div>`; ft.innerHTML = ""; return; }
     el.innerHTML = L.map(l => `<div class="cl"><div class="t">${l.gone ? "" : picture(l)}</div><div><b>${esc(l.title)}</b><br>${l.gone ? '<small style="color:var(--bad)">No longer available</small>' : `<small>${kes(l.price)} each</small>`}
-      <div style="margin-top:6px">${l.gone ? "" : `<span class="qty"><button data-q="${l.id}" data-d="-1" aria-label="Fewer">−</button><span>${l.qty}</span><button data-q="${l.id}" data-d="1" aria-label="More" ${l.qty >= Math.min(20, l.available) ? "disabled" : ""}>+</button></span>`} <button class="x2" data-rm="${l.id}">Remove</button></div></div><b>${kes(l.price * l.qty)}</b></div>`).join("");
+      <div style="margin-top:6px">${l.gone ? "" : `<span class="qty"><button data-q="${l.id}" data-d="-1" aria-label="Fewer">−</button><span>${l.qty}</span><button data-q="${l.id}" data-d="1" aria-label="More" ${l.qty >= l.max ? "disabled" : ""}>+</button></span>`} <button class="x2" data-rm="${l.id}">Remove</button></div></div><b>${kes(l.price * l.qty)}</b></div>`).join("");
     const sub = L.filter(l => !l.gone).reduce((s, l) => s + l.price * l.qty, 0);
     ft.innerHTML = `<div class="sum"><span>Items</span><span>${kes(sub)}</span></div><small style="color:var(--mut)">Delivery fee is added at checkout.</small><a class="btn" href="checkout.html" ${L.some(l => l.gone) || !sub ? 'aria-disabled="true" style="opacity:.5;pointer-events:none"' : ""}>Checkout</a>`;
-    el.onclick = e => { const q = e.target.closest("[data-q]"), r = e.target.closest("[data-rm]"); if (q) { const l = L.find(x => String(x.id) === q.dataset.q); cart.setQty(l.id, l.qty + Number(q.dataset.d), Math.min(20, l.available)); } if (r) cart.remove(r.dataset.rm); };
+    el.onclick = e => { const q = e.target.closest("[data-q]"), r = e.target.closest("[data-rm]"); if (q) { const l = L.find(x => String(x.id) === q.dataset.q); cart.setQty(l.id, l.qty + Number(q.dataset.d), l.max); } if (r) cart.remove(r.dataset.rm); };
   }
   async function openCart() { $("#drawer").classList.add("open"); await drawCart(); }
 
   // product detail dialog
   function showProduct(p) {
     let dlg = $("#pdlg"); if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "pdlg"; document.body.appendChild(dlg); }
-    const max = Math.min(20, p.available);
-    dlg.innerHTML = `<div class="pd" style="position:relative"><button class="x" aria-label="Close" data-x>×</button><div class="img">${picture(p)}</div><div class="info"><span class="cat-l" style="color:var(--mut)">${esc(p.category || "")}</span><h2 style="font-size:1.5rem">${esc(p.title)}</h2>
-      <div class="price" style="font-size:1.6rem">${kes(p.price)}</div><p style="color:var(--mut)">${esc(p.descr || "Genuine, tested before you leave. Pay by M-Pesa or on delivery.")}</p>
-      <p style="margin:0">${p.available <= 5 ? `<span class="pill">Only ${p.available} left</span>` : '<span class="pill ok">In stock</span>'}</p>
-      <div style="display:flex;gap:12px;align-items:center;margin-top:auto"><span class="qty"><button data-d="-1" aria-label="Fewer">−</button><span id="pq">1</span><button data-d="1" aria-label="More">+</button></span><button class="btn" id="padd" type="button">Add to cart</button></div>
+    const max = maxQty(p), q = p.avail === "quote", oo = p.avail === "on_order", pics = [p.image, ...(p.images || [])].filter(Boolean);
+    const gal = pics.length > 1 ? `<div class="gal" style="display:flex;gap:6px;padding:8px;overflow-x:auto">${pics.map((u, i) => `<img src="${esc(u)}" alt="Photo ${i + 1}" data-pic="${i}" style="width:54px;height:54px;object-fit:cover;border-radius:8px;cursor:pointer;border:2px solid transparent">`).join("")}</div>` : "";
+    const specs = (p.specs || []).length ? `<table class="specs" style="width:100%;border-collapse:collapse;font-size:.9rem">${p.specs.map(x => `<tr><th style="text-align:left;font-weight:600;padding:3px 8px 3px 0;vertical-align:top">${esc(x.k)}</th><td style="padding:3px 0">${esc(x.v)}</td></tr>`).join("")}</table>` : "";
+    const status = q ? '<span class="pill">Price on request</span>' : oo ? `<span class="pill">Available on order${p.lead ? " · " + esc(p.lead) : ""}</span>` : p.available <= 5 ? `<span class="pill">Only ${p.available} left</span>` : '<span class="pill ok">In stock</span>';
+    const act = q ? `<form id="qf" style="display:grid;gap:8px;margin-top:auto"><input name="name" placeholder="Your name" required maxlength="80" autocomplete="name"><input name="phone" type="tel" placeholder="Phone, e.g. 0712 345 678" required autocomplete="tel"><input name="message" placeholder="What do you need? (quantity, site, budget)" maxlength="300"><input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><button class="btn" type="submit">Request a quote</button><small id="qm" role="status"></small></form>`
+      : `${oo ? '<small style="color:var(--mut)">We order this in for you. You pay by M-Pesa when you check out, and we tell you when it arrives.</small>' : ""}<div style="display:flex;gap:12px;align-items:center;margin-top:auto"><span class="qty"><button data-d="-1" aria-label="Fewer">−</button><span id="pq">1</span><button data-d="1" aria-label="More">+</button></span><button class="btn" id="padd" type="button">${oo ? "Order it" : "Add to cart"}</button></div>`;
+    dlg.innerHTML = `<div class="pd" style="position:relative"><button class="x" aria-label="Close" data-x>×</button><div><div class="img" id="pmain">${picture(p)}</div>${gal}</div><div class="info"><span class="cat-l" style="color:var(--mut)">${esc([p.category, p.subcategory].filter(Boolean).join(" › "))}${p.brand ? " · " + esc(p.brand) : ""}</span><h2 style="font-size:1.5rem">${esc(p.title)}</h2>
+      <div class="price" style="font-size:1.6rem">${priceTxt(p)}</div><p style="color:var(--mut)">${esc(p.descr || "Genuine, tested before you leave. Pay by M-Pesa or on delivery.")}</p>${specs}
+      <p style="margin:0">${status}</p>${act}
       <a href="${waLink("Hello Franksomi, I'm interested in: " + p.title)}" target="_blank" rel="noopener" style="font-size:.9rem">Ask about this on WhatsApp</a></div></div>`;
-    let n = 1; dlg.onclick = e => { if (e.target === dlg || e.target.closest("[data-x]")) dlg.close(); const d = e.target.closest("[data-d]"); if (d) { n = Math.min(max, Math.max(1, n + Number(d.dataset.d))); $("#pq").textContent = n; } };
-    $("#padd").onclick = () => { cart.add(p.id, n, max); dlg.close(); openCart(); };
+    let n = 1; dlg.onclick = e => { if (e.target === dlg || e.target.closest("[data-x]")) dlg.close(); const d = e.target.closest("[data-d]"); if (d) { n = Math.min(max, Math.max(1, n + Number(d.dataset.d))); $("#pq").textContent = n; }
+      const pi = e.target.closest("[data-pic]"); if (pi) { $("#pmain").innerHTML = `<img src="${esc(pics[Number(pi.dataset.pic)])}" alt="${esc(p.title)}">`; } };
+    if (!q) $("#padd").onclick = () => { cart.add(p.id, n, max); dlg.close(); openCart(); };
+    else $("#qf").onsubmit = async e => { e.preventDefault(); const f = e.target, m = $("#qm"); m.textContent = "Sending…";
+      const r = await db.rpc("shop_enquiry", { p: { name: f.name.value, phone: f.phone.value, message: f.message.value, item_id: Number(p.id), website: f.website.value, agent_code: ref.get() } });
+      if (r.error || !r.data || !r.data.ok) { m.textContent = r.data && r.data.error === "phone" ? "Please enter a valid phone number." : r.data && r.data.error === "too_many" ? "Too many requests just now. Please call us." : "We could not send that. Please try again or call us."; return; }
+      f.innerHTML = '<p class="pill ok">Thank you. We will call you with a quote soon.</p>'; };
     dlg.showModal();
   }
   function wireProducts(container, byId) {
     container.addEventListener("click", e => {
-      const a = e.target.closest("[data-add]"); if (a) { e.stopPropagation(); const p = byId(a.dataset.add); cart.add(p.id, 1, Math.min(20, p.available)); openCart(); return; }
+      const a = e.target.closest("[data-add]"); if (a) { e.stopPropagation(); const p = byId(a.dataset.add); if (p.avail === "quote") { showProduct(p); return; } cart.add(p.id, 1, maxQty(p)); openCart(); return; }
       const c = e.target.closest(".prod"); if (c) showProduct(byId(c.dataset.id));
     });
     container.addEventListener("keydown", e => { if (e.key === "Enter") { const c = e.target.closest(".prod"); if (c && e.target === c) showProduct(byId(c.dataset.id)); } });
@@ -249,6 +260,6 @@
     set(c) { c = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12); if (c.length < 4) return; try { localStorage.setItem("fk_ref", JSON.stringify({ c, t: Date.now() })); } catch (_) {} }
   };
   try { const q = new URLSearchParams(location.search).get("ref"); if (q) ref.set(q); } catch (_) {}
-  const api = { ref, receipt, W, esc, kes, waLink, $, db, configured: !!db, svgIcon, iconFor, art, picture, products, card, cart, cartLines, chrome, openCart, showProduct, wireProducts, payOrder, safe };
+  const api = { maxQty, ref, receipt, W, esc, kes, waLink, $, db, configured: !!db, svgIcon, iconFor, art, picture, products, card, cart, cartLines, chrome, openCart, showProduct, wireProducts, payOrder, safe };
   root.WEB = api; if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
