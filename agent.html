@@ -27,20 +27,27 @@
   var lastPw="";
   var phoneToEmail=function(p){var d=String(p||"").replace(/\D/g,"");if(/^0[17]\d{8}$/.test(d))d="254"+d.slice(1);else if(/^[17]\d{8}$/.test(d))d="254"+d;return /^254[17]\d{8}$/.test(d)?"a"+d+"@agents.franksomi.com":null};
   function view(which){$("#lf").hidden=which!=="login";$("#gf").hidden=which!=="gate";$("#bar").hidden=which!=="in";$("#old").hidden=which!=="login";if(which!=="in")$("#out").hidden=true}
-  function show(a,priceFn){
+  function show(a,priceFn,raiseFn){
     var link=location.origin+location.pathname.replace(/[^\/]*$/,"")+"shop.html?ref="+encodeURIComponent(a.code);
-    var rows=(a.recent||[]).map(function(x){return '<tr><td>'+E(x.on)+'</td><td>'+E(x.ref||"")+'</td><td style="text-align:right">'+K(x.revenue)+'</td><td style="text-align:right">'+K(x.amount)+'</td><td>'+(x.status==="Paid"?"Paid":"Owed")+'</td></tr>'}).join("");
+    var st=function(x){return x.src==="reversal"?"Reversal":x.src==="adjustment"?"Correction":x.dispute==="Open"?"Query open":x.status==="Paid"?"Paid":!x.approved?"Awaiting approval":"Owed"};
+    var rows=(a.recent||[]).map(function(x){var can=raiseFn&&x.dispute!=="Open"&&x.src!=="reversal"&&x.src!=="adjustment";
+      return '<tr><td>'+E(x.on)+'</td><td>'+E(x.ref||"")+(x.answer?'<br><small style="color:var(--mut)">Our answer: '+E(x.answer)+'</small>':'')+'</td><td style="text-align:right">'+K(x.revenue)+'</td><td style="text-align:right">'+K(x.amount)+'</td><td>'+st(x)+(can?' <button class="btn ghost" type="button" data-q="'+Number(x.id)+'" style="padding:2px 8px">Query</button>':'')+'</td></tr>'}).join("");
+    var lv=a.level||{};
     $("#out").innerHTML='<div class="card"><h3 style="margin-top:0">Hello '+E(a.name.split(" ")[0])+'</h3><p>Your referral code is <b style="font-size:1.3em;letter-spacing:.06em">'+E(a.code)+'</b><br>Commission: '+E(rule(a))+'</p>'+
-      '<div class="sumrow"><span>Customers you brought</span><b>'+Number(a.customers)+'</b></div><div class="sumrow"><span>Sales through you</span><b>KES '+K(a.sales)+'</b></div><div class="sumrow"><span>Commission owed to you</span><b>KES '+K(a.owed)+'</b></div><div class="sumrow t"><span>Commission paid to you</span><b>KES '+K(a.paid)+'</b></div>'+
+      (lv.name?'<div class="sumrow"><span>Your level</span><b>'+E(lv.name)+'</b></div><p style="color:var(--mut);margin:2px 0 8px"><small>KES '+K(lv.sales)+' of sales in the last '+Number(lv.days)+' days'+(lv.next?'; KES '+K(lv.to_go)+' more to reach '+E(lv.next):'; the top level')+'. Levels do not change your commission rate.</small></p>':'')+'<div class="sumrow"><span>Customers you brought</span><b>'+Number(a.customers)+'</b></div><div class="sumrow"><span>Sales through you</span><b>KES '+K(a.sales)+'</b></div><div class="sumrow"><span>Commission owed to you</span><b>KES '+K(a.owed)+'</b></div>'+(Number(a.awaiting)>0?'<div class="sumrow"><span>Of which waiting for approval</span><b>KES '+K(a.awaiting)+'</b></div>':'')+(Number(a.held)>0?'<div class="sumrow"><span>Of which under query</span><b>KES '+K(a.held)+'</b></div>':'')+'<div class="sumrow t"><span>Commission paid to you</span><b>KES '+K(a.paid)+'</b></div>'+
       (Number(a.tax)>0?'<div class="sumrow"><span>Of which withholding tax held back</span><b>KES '+K(a.tax)+'</b></div>':'')+
       '<p style="color:var(--mut)"><small>Your link to share: <br><span style="word-break:break-all">'+E(link)+'</span></small></p></div>'+
-      '<div class="card" style="margin-top:16px"><h3 style="margin-top:0">Recent sales</h3>'+((a.recent||[]).length?'<div class="tablewrap"><table><thead><tr><th>Date</th><th>Reference</th><th style="text-align:right">Sale</th><th style="text-align:right">Your commission</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>No sales yet. Share your code or link with customers. Commission is added when their order, repair or job is complete and paid.</p>')+'</div>';
+      '<div class="card" style="margin-top:16px"><h3 style="margin-top:0">Recent sales</h3>'+((a.recent||[]).length?'<div class="tablewrap" style="overflow-x:auto;max-width:100%"><table><thead><tr><th>Date</th><th>Reference</th><th style="text-align:right">Sale</th><th style="text-align:right">Your commission</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>No sales yet. Share your code or link with customers. Commission is added when their order, repair or job is complete and paid.</p>')+'</div>';
     if(a.prices&&priceFn){$("#out").insertAdjacentHTML("afterbegin",'<div class="card" style="margin-bottom:16px"><h3 style="margin-top:0">Check a price</h3><input id="pq" type="search" placeholder="Type an item or service, e.g. keyboard" aria-label="Item or service to price" autocomplete="off" style="width:100%"><div id="pr" style="margin-top:10px"></div></div>');
       var tm=0;$("#pq").oninput=function(){clearTimeout(tm);var q=this.value;tm=setTimeout(async function(){var box=$("#pr");if(q.trim().length<2){box.innerHTML="";return}
         var x=await priceFn(q);var d=x.data||{};
         if(x.error||!d.ok){box.innerHTML='<p style="color:#b42318">'+(d.error==="too_many"?"Slow down a little, then try again.":"Price check is not available for you right now.")+'</p>';return}
-        box.innerHTML=(d.items||[]).length?'<div class="tablewrap"><table><thead><tr><th>Item</th><th style="text-align:right">Price (KES)</th><th>Stock</th></tr></thead><tbody>'+d.items.map(function(i){return '<tr><td>'+E(i.name)+(i.unit?' <small>per '+E(i.unit)+'</small>':'')+'</td><td style="text-align:right"><b>'+K(i.price)+'</b></td><td>'+(i.kind==="Service"?"":i.in_stock?"In stock":"Ask us")+'</td></tr>'}).join("")+'</tbody></table></div>':'<p>Nothing found. Try another word, or ask us.</p>'},300)}}
-    $("#out").hidden=false}
+        box.innerHTML=(d.items||[]).length?'<div class="tablewrap" style="overflow-x:auto;max-width:100%"><table><thead><tr><th>Item</th><th style="text-align:right">Price (KES)</th><th>Stock</th></tr></thead><tbody>'+d.items.map(function(i){return '<tr><td>'+E(i.name)+(i.unit?' <small>per '+E(i.unit)+'</small>':'')+'</td><td style="text-align:right"><b>'+K(i.price)+'</b></td><td>'+(i.kind==="Service"?"":i.in_stock?"In stock":"Ask us")+'</td></tr>'}).join("")+'</tbody></table></div>':'<p>Nothing found. Try another word, or ask us.</p>'},300)}}
+    $("#out").hidden=false;
+    $("#out").onclick=null;if(raiseFn)$("#out").onclick=async function(e){var b=e.target.closest("button[data-q]");if(!b)return;var note=prompt("What looks wrong with this commission? (a few words)");if(note===null)return;
+      var r=await raiseFn(Number(b.dataset.q),note);var d=r.data||{};
+      if(r.error||!d.ok){alert(d.error==="note"?"Please write a few words (5 to 500 characters).":d.error==="already"?"You already have an open query on this one.":d.error==="too_many"?"You have sent several queries today. Please call us.":"Could not send your query. Please try again.");return}
+      alert("Your query was sent. We will answer by SMS and on this page.");enter()}}
   async function enter(){
     if(!adb||!adb.auth){view("login");return}
     var s=await adb.auth.getSession();if(!s.data||!s.data.session){view("login");return}
@@ -50,7 +57,7 @@
     if(window.IDLE)IDLE.start(adb,function(){view("login");$("#lerr").textContent="You were signed out after 24 hours of no activity. Please sign in again."});
     if(me.must_change){$("#gwho").textContent=me.name;$("#gerr").textContent="";view("gate");return}
     var r=await adb.rpc("agent_portal");if(r.error||!r.data||!r.data.ok){view("login");$("#lerr").textContent="We could not load your statement. Please try again.";return}
-    view("in");show(r.data,function(q){return adb.rpc("agent_portal_prices",{p_q:q})})}
+    view("in");show(r.data,function(q){return adb.rpc("agent_portal_prices",{p_q:q})},function(id,note){return adb.rpc("agent_dispute_raise",{p_commission:id,p_note:note})})}
   $("#lf").onsubmit=async function(e){e.preventDefault();var f=e.target,err=$("#lerr");err.textContent="";
     var em=phoneToEmail(f.phone.value);if(!adb||!adb.auth){err.textContent="This page is not switched on yet. Please call 0711 952 924.";return}
     if(!em){err.textContent="Enter your phone number, for example 0712 345 678.";return}
