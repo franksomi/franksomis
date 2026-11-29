@@ -56,8 +56,13 @@
   const rateTag = p => Number(p.reviews) > 0 ? `<div class="rate" style="font-size:.82rem;color:#b45309" title="${esc(p.rating)} out of 5">★ ${esc(p.rating)} <span style="color:var(--mut)">(${Number(p.reviews)})</span></div>` : "";
   const cachedProduct = id => safe(() => (JSON.parse(localStorage.getItem("fk_pc") || "{}"))[id]);
   const maxQty = p => p.avail === "in_stock" ? Math.min(20, p.available) : p.avail === "on_order" ? 20 : 0;
-  const priceTxt = p => p.avail === "quote" ? "Request a quote" : kes(p.price);
-  const card = p => `<article class="prod" data-id="${p.id}" tabindex="0" aria-label="${esc(p.title)}"><div class="img">${picture(p)}${p.avail === "on_order" ? '<span class="badge low">On order</span>' : p.avail === "quote" ? '<span class="badge low">Quote</span>' : p.featured ? '<span class="badge">Popular</span>' : p.available <= 3 ? `<span class="badge low">Only ${p.available} left</span>` : ""}</div>
+  // a temporary sale price: "was / now", a -% badge and the end date (the server decides what is on sale and charges it)
+  const onSale = p => p.avail !== "quote" && Number(p.was) > Number(p.price) && Number(p.price) > 0;
+  const offPct = p => Math.max(1, Math.round((Number(p.was) - Number(p.price)) * 100 / Number(p.was)));
+  const priceTxt = p => p.avail === "quote" ? "Request a quote" : onSale(p) ? `${kes(p.price)} <s style="color:var(--mut);font-size:.8em;font-weight:400">${kes(p.was)}</s>` : kes(p.price);
+  const offerNote = p => { if (!onSale(p)) return ""; const d = p.offer_ends ? new Date(p.offer_ends + "T12:00:00").toLocaleDateString("en-KE", { day: "numeric", month: "short" }) : "";
+    return `<span style="display:inline-block;margin-top:4px;padding:2px 10px;border-radius:99px;background:#fee2e2;color:#b91c1c;font-size:.85rem;font-weight:600">${esc(p.offer_label || "Offer")} · save ${kes(Number(p.was) - Number(p.price))}${d ? " · ends " + esc(d) : ""}</span>`; };
+  const card = p => `<article class="prod" data-id="${p.id}" tabindex="0" aria-label="${esc(p.title)}"><div class="img">${picture(p)}${onSale(p) ? `<span class="badge" style="background:#dc2626;color:#fff">−${offPct(p)}%</span>` : p.avail === "on_order" ? '<span class="badge low">On order</span>' : p.avail === "quote" ? '<span class="badge low">Quote</span>' : p.featured ? '<span class="badge">Popular</span>' : p.available <= 3 ? `<span class="badge low">Only ${p.available} left</span>` : ""}</div>
     <div class="body"><span class="cat-l">${esc(p.category || "")}</span><h3>${esc(p.title)}</h3>${rateTag(p)}<div class="buy"><span class="price">${priceTxt(p)}</span><button class="btn sm" data-add="${p.id}" type="button">${p.avail === "quote" ? "Ask" : "Add"}</button></div></div></article>`;
 
   // ---- cart (kept in this browser only) ----
@@ -203,7 +208,7 @@
     const act = q ? `<form id="qf" style="display:grid;gap:8px;margin-top:auto"><input name="name" placeholder="Your name" required maxlength="80" autocomplete="name"><input name="phone" type="tel" placeholder="Phone, e.g. 0712 345 678" required autocomplete="tel"><input name="message" placeholder="What do you need? (quantity, site, budget)" maxlength="300"><input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true"><button class="btn" type="submit">Request a quote</button><small id="qm" role="status"></small></form>`
       : `${oo ? '<small style="color:var(--mut)">We order this in for you. You pay by M-Pesa when you check out, and we tell you when it arrives.</small>' : ""}<div style="display:flex;gap:12px;align-items:center;margin-top:auto"><span class="qty"><button data-d="-1" aria-label="Fewer">−</button><span id="pq">1</span><button data-d="1" aria-label="More">+</button></span><button class="btn" id="padd" type="button">${oo ? "Order it" : "Add to cart"}</button></div>`;
     dlg.innerHTML = `<div class="pd" style="position:relative"><button class="x" aria-label="Close" data-x>×</button><div><div class="img" id="pmain">${picture(p)}</div>${gal}</div><div class="info"><span class="cat-l" style="color:var(--mut)">${esc([p.category, p.subcategory].filter(Boolean).join(" › "))}${p.brand ? " · " + esc(p.brand) : ""}</span><h2 style="font-size:1.5rem">${esc(p.title)}</h2>
-      <div class="price" style="font-size:1.6rem">${priceTxt(p)}</div><p style="color:var(--mut)">${esc(p.descr || "Genuine, tested before you leave. Pay by M-Pesa or on delivery.")}</p>${specs}
+      <div class="price" style="font-size:1.6rem">${priceTxt(p)}</div>${offerNote(p)}<p style="color:var(--mut)">${esc(p.descr || "Genuine, tested before you leave. Pay by M-Pesa or on delivery.")}</p>${specs}
       <p style="margin:0">${status}</p>${act}
       <a href="${waLink("Hello Franksomi, I'm interested in: " + p.title)}" target="_blank" rel="noopener" style="font-size:.9rem">Ask about this on WhatsApp</a>
       <a href="product.html?id=${encodeURIComponent(p.id)}" style="font-size:.9rem">Open this product's own page</a><div data-rev></div><div data-rel></div></div></div>`;
@@ -279,6 +284,6 @@
     set(c) { c = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12); if (c.length < 4) return; try { localStorage.setItem("fk_ref", JSON.stringify({ c, t: Date.now() })); } catch (_) {} }
   };
   try { const q = new URLSearchParams(location.search).get("ref"); if (q) ref.set(q); } catch (_) {}
-  const api = { maxQty, ref, receipt, W, esc, kes, waLink, $, db, configured: !!db, svgIcon, iconFor, art, picture, products, card, cart, ev, starsTxt, rateTag, productExtras, priceTxt, cartLines, chrome, openCart, showProduct, wireProducts, payOrder, safe };
+  const api = { maxQty, ref, receipt, W, esc, kes, waLink, $, db, configured: !!db, svgIcon, iconFor, art, picture, products, card, cart, ev, starsTxt, rateTag, productExtras, priceTxt, onSale, offerNote, cartLines, chrome, openCart, showProduct, wireProducts, payOrder, safe };
   root.WEB = api; if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

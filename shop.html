@@ -9,6 +9,7 @@
 <main id="main" class="wrap" style="padding-bottom:70px">
   <div class="toolbar"><input id="q" type="search" placeholder="Search products…" aria-label="Search products"><select id="sort" aria-label="Sort"><option value="feat">Popular first</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="az">Name A to Z</option></select><a href="track.html" class="btn sm blue" style="margin-left:auto">Track my order</a></div>
   <div class="cats" id="cats" role="group" aria-label="Categories"></div><div class="cats" id="subs" role="group" aria-label="Subcategories" style="margin-top:8px"></div>
+  <section id="deals" hidden style="margin-top:22px" aria-label="Deals"></section>
   <section id="bundles" hidden style="margin-top:22px" aria-label="Bundles and kits"></section>
   <div class="products" id="grid" style="margin-top:22px" aria-live="polite"><div class="empty" style="grid-column:1/-1">Loading products…</div></div>
 </main>
@@ -28,6 +29,8 @@
       '<ul style="margin:6px 0;padding-left:18px">'+(b.items||[]).map(function(i){return '<li>'+(i.qty>1?i.qty+' × ':"")+WEB.esc(i.title)+'</li>'}).join("")+'</ul><div class="buy"><span class="price">'+WEB.kes(b.price)+' <s style="color:var(--mut);font-size:.85em">'+WEB.kes(b.list)+'</s></span><button class="btn sm" data-kit="'+b.id+'" type="button">Add kit</button></div></article>'}).join("")+'</div>';
     box.hidden=false;box.onclick=function(e){var k=e.target.closest("[data-kit]");if(!k)return;var b=bs.find(function(x){return String(x.id)===k.dataset.kit});(b.items||[]).forEach(function(i){WEB.cart.add(i.id,i.qty,20)});WEB.openCart()}}).catch(function(){})}
   showBundles();
+  function showDeals(list){var d=(list||[]).filter(WEB.onSale).sort(function(a,b){return String(a.offer_ends).localeCompare(String(b.offer_ends))}).slice(0,6),box=document.getElementById("deals");if(!d.length){box.hidden=true;return}
+    box.innerHTML='<h2 style="font-size:1.3rem;margin:0 0 10px">Deals: for a limited time</h2><div class="products">'+d.map(WEB.card).join("")+'</div>';box.hidden=false}
   WEB.products().then(function(r){
     if(r.offline||r.error||!r.list.length){grid.innerHTML='<div class="empty" style="grid-column:1/-1"><img src="media/emblem.png" alt="">'+(r.offline?"The online shop is being set up.":r.error?"We could not load the shop just now. Please try again.":"New stock is being added.")+' Ask us on <a href="'+WEB.waLink("Hello Franksomi, what do you have in stock?")+'">WhatsApp</a>.</div>';return}
     all=r.list;var cs=["All"].concat(Array.from(new Set(all.map(function(p){return p.category}).filter(Boolean))).sort());
@@ -39,6 +42,7 @@
     cb.onclick=function(e){var b=e.target.closest("[data-c]");if(!b)return;cat=b.dataset.c;sub="";cb.querySelectorAll(".cat").forEach(function(x){x.classList.toggle("on",x===b)});subs();draw()};
     document.getElementById("q").oninput=draw;document.getElementById("sort").onchange=draw;draw();
     WEB.wireProducts(grid,function(id){return all.find(function(p){return String(p.id)===String(id)})});
+    showDeals(all);WEB.wireProducts(document.getElementById("deals"),function(id){return all.find(function(p){return String(p.id)===String(id)})});
     var want=new URLSearchParams(location.search).get("p");if(want){var p=all.find(function(x){return String(x.id)===want});if(p)WEB.showProduct(p)}});
 })();
 </script><script>if("serviceWorker" in navigator && location.protocol.startsWith("http")) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script></body></html>
