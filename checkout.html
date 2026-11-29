@@ -7,12 +7,14 @@
 <link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><a class="skip" href="#main">Skip to content</a><div id="siteHeader"></div>
 <section class="shophead"><div class="wrap"><span class="kicker">Almost there</span><h1 style="font-size:clamp(1.8rem,5vw,2.6rem)">Checkout</h1></div></section>
 <main id="main" class="wrap" style="padding:30px 18px 70px">
+<div id="resume" class="card" hidden style="margin-bottom:18px"></div>
 <div id="done" hidden></div>
 <div class="two" id="co">
   <form id="f" novalidate>
     <div class="card"><h3>Your details</h3>
       <div class="row2"><label>Full name<input name="name" required autocomplete="name"></label><label>Phone (Safaricom, for M-Pesa and SMS)<input name="phone" type="tel" required autocomplete="tel" placeholder="07xx xxx xxx"></label></div>
-      <label>Email (optional)<input name="email" type="email" autocomplete="email"></label></div>
+      <label>Email (optional)<input name="email" type="email" autocomplete="email"></label>
+      <div id="cartopt" hidden><label class="opt"><input type="checkbox" name="cart_ok"><span><b>Remind me</b><small>If I leave without ordering, send me one text with a link back to this basket. I can stop it from that link.</small></span></label></div></div>
     <div class="card" style="margin-top:18px"><h3>Delivery or pickup</h3><div id="fulfil"></div>
       <div id="addr"><label>Delivery area<select name="zone" id="zone"></select></label><label>Address and landmark<textarea name="address" maxlength="300" placeholder="Estate, building or plot, nearest landmark, and anything that helps the rider find you"></textarea></label></div>
       <label>Note for us (optional)<input name="notes" maxlength="300"></label></div>
@@ -45,7 +47,18 @@
   function sums(){var sub=subtotal(),fe=fee();payRules();
     $("#totals").innerHTML='<div class="sumrow"><span>Items</span><span>'+K(sub)+'</span></div>'+(bdisc>0?'<div class="sumrow"><span>Bundle saving'+(bnames.length?' ('+E(bnames.join(", "))+')':'')+'</span><span>−'+K(bdisc)+'</span></div>':"")+(disc>0?'<div class="sumrow"><span>Coupon '+E(cpcode)+'</span><span>−'+K(disc)+'</span></div>':"")+'<div class="sumrow"><span>Delivery</span><span>'+(fee()?K(fe):"Free")+'</span></div><div class="sumrow t"><span>Total</span><span>'+K(sub-disc-bdisc+fe)+'</span></div>'+(lines.some(function(l){return l.avail==="on_order"})?'<div class="sumrow"><span>Deposit to pay now ('+Number(cfg.deposit_pct)+'%)</span><b>'+K(Math.ceil((sub-disc-bdisc+fe)*Number(cfg.deposit_pct)/100))+'</b></div>':"");return sub-disc-bdisc+fe}
   function ful(){var f=document.querySelector('input[name=ful]:checked').value;$("#addr").hidden=f==="pickup";$("#cod").textContent=f==="pickup"?"Pay at pickup":"Pay on delivery";sums()}
+  var RT="",cartT=null;
+  function saveCart(){if(!cfg.cart_remind)return;var f=$("#f");clearTimeout(cartT);if(!f.cart_ok.checked||String(f.phone.value).replace(/\D/g,"").length<9)return;
+    cartT=setTimeout(function(){Promise.resolve(WEB.db.rpc("shop_cart_save",{p:{phone:f.phone.value,name:f.name.value,consent:"true",website:f.website.value,items:lines.filter(function(l){return!l.gone}).map(function(l){return{id:Number(l.id),qty:l.qty}})}})).catch(function(){})},700)}
+  async function resume(){var q=new URLSearchParams(location.search).get("resume");if(!q||!WEB.db)return;RT=q;var box=$("#resume");box.hidden=false;
+    var r=await WEB.db.rpc("shop_cart_resume",{p_token:q}),d=r.data||{};
+    if(d.ok&&d.items&&d.items.length){var o={};d.items.forEach(function(i){o[i.id]=Math.min(20,Number(i.qty))});WEB.cart.set(o);
+      box.innerHTML='<b>Welcome back.</b> We put your items back in your cart. Items that sold out are left out.'+(d.stopped?' Reminders are switched off.':' <button class="btn sm line" id="rstop" type="button" style="color:var(--txt);margin-left:8px">Stop these reminders</button>');}
+    else box.innerHTML='That reminder link has expired, so we could not restore your cart. Please add your items again from the <a href="shop.html">shop</a>.';
+    var s=$("#rstop");if(s)s.onclick=async function(){var x=await WEB.db.rpc("shop_cart_stop",{p_token:RT});$("#resume").innerHTML=x.data&&x.data.ok?"Done. You will not get cart reminders from us.":"We could not do that just now. Please try again."};
+    try{history.replaceState(null,"",location.pathname)}catch(_){}}
   async function init(){
+    await resume();
     if(!WEB.db){$("#co").innerHTML='<div class="card empty">The online shop is not switched on yet. Please order by <a href="'+WEB.waLink("Hello Franksomi, I would like to order")+'">WhatsApp</a>.</div>';return}
     lines=await WEB.cartLines();
     try{var bp=await WEB.db.rpc("shop_bundle_preview",{p:{items:lines.filter(function(l){return!l.gone}).map(function(l){return{id:Number(l.id),qty:l.qty}})}});if(bp.data){bdisc=Number(bp.data.discount)||0;bnames=bp.data.names||[]}}catch(_){}
@@ -55,7 +68,7 @@
     $("#fulfil").innerHTML=(dz.length?'<label class="opt"><input type="radio" name="ful" value="delivery" checked><span><b>Delivery</b><small>To your door. The fee depends on your area.</small></span></label>':"")+
       '<label class="opt"><input type="radio" name="ful" value="pickup" '+(dz.length?"":"checked")+'><span><b>Pick up at the shop (free)</b><small>'+E(pk&&pk.eta||"We tell you when it is ready.")+'</small></span></label>';
     $("#zone").innerHTML=dz.map(function(x){return '<option value="'+x.id+'">'+E(x.name)+' · '+K(x.fee)+(x.eta?" · "+E(x.eta):"")+'</option>'}).join("");
-    document.querySelectorAll("input[name=ful]").forEach(function(r){r.onchange=ful});$("#zone").onchange=sums;var cg=await WEB.db.rpc("shop_config");if(cg.data)cfg=cg.data;ful();
+    document.querySelectorAll("input[name=ful]").forEach(function(r){r.onchange=ful});$("#zone").onchange=sums;var cg=await WEB.db.rpc("shop_config");if(cg.data)cfg=cg.data;ful();if(cfg.cart_remind){$("#cartopt").hidden=false;["phone","name"].forEach(function(n){$("#f")[n].addEventListener("change",saveCart)});$("#f").cart_ok.addEventListener("change",saveCart)}
     try{var last=JSON.parse(localStorage.getItem("fk_me")||"null");if(last){$("#f").name.value=last.name||"";$("#f").phone.value=last.phone||""}}catch(_){}
     var ct=WEB.safe(function(){return localStorage.getItem("fk_ct")});
     if(ct){var h=await WEB.db.rpc("cust_home",{p_token:ct}),m=h.data;
