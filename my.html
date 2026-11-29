@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My account | Franksomi Solution Ltd</title><meta name="description" content="Sign in to see your Franksomi orders, saved addresses and quotations."><meta name="theme-color" content="#0E152B">
+<link rel="icon" href="media/emblem.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700;800&display=swap"><link rel="stylesheet" href="web.css">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><a class="skip" href="#main">Skip to content</a><div id="siteHeader"></div>
+
+<section class="shophead"><div class="wrap"><span class="kicker">Your account</span><h1 style="font-size:clamp(1.8rem,5vw,2.6rem)">My account</h1><p>Your orders, saved delivery addresses and quotations in one place. No password: we text you a code, or you can use an order number.</p></div></section>
+<main id="main" class="wrap" style="padding:30px 18px 70px;max-width:860px">
+  <div id="login" hidden>
+    <div class="card"><div class="tabs" role="tablist" style="display:flex;gap:8px;margin-bottom:14px"><button class="btn sm" id="t1" type="button" role="tab">Text me a code</button><button class="btn sm line" id="t2" type="button" role="tab" style="color:var(--txt)">Order number + phone</button></div>
+      <form id="f1"><div id="s1"><label>Your phone number<input name="phone" type="tel" required autocomplete="tel" placeholder="07xx xxx xxx"></label><button class="btn" type="submit" style="margin-top:10px">Send me a code</button></div>
+        <div id="s2" hidden><label>6-digit code from the SMS<input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456"></label><button class="btn" type="submit" style="margin-top:10px">Sign in</button> <button class="btn sm line" id="again" type="button" style="color:var(--txt)">Use a different number</button></div></form>
+      <form id="f2" hidden><div class="row2"><label>Order number<input name="no" placeholder="ORD-0001" required autocomplete="off"></label><label>Phone used on the order<input name="phone" type="tel" required autocomplete="tel" placeholder="07xx xxx xxx"></label></div><button class="btn" type="submit" style="margin-top:10px">Sign in</button></form>
+      <p class="msg" id="err" role="alert"></p></div>
+  </div>
+  <div id="home" hidden></div>
+</main>
+<div id="siteFooter"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="web.js"></script>
+<script>
+(function(){
+  var E=WEB.esc,K=WEB.kes,$=WEB.$;WEB.chrome("my.html");var KEY="fk_ct",tok=WEB.safe(function(){return localStorage.getItem(KEY)})||"",me=null,zones=[],prods=null;
+  var ERR={phone:"Please enter a valid Safaricom phone number (for example 0712 345 678).",too_many:"Too many tries. Please wait a little and try again.",wrong:"That code is not right. Please check the SMS and try again.",expired:"That code has expired. Please ask for a new one.",locked:"Too many wrong tries. Please wait an hour, or call the shop.",not_found:"We could not find that order with that phone number."};
+  var when=function(i){return new Date(i).toLocaleDateString("en-KE",{day:"numeric",month:"short",year:"numeric"})};
+  function say(t,ok){var e=$("#err");e.className="msg"+(ok?" ok":" bad");e.textContent=t||""}
+  function save(t){tok=t;try{localStorage.setItem(KEY,t)}catch(_){}}
+  function out(){tok="";try{localStorage.removeItem(KEY)}catch(_){}me=null;$("#home").hidden=true;$("#login").hidden=false}
+  async function call(fn,args){if(!WEB.db)return{error:"off"};var r=await WEB.db.rpc(fn,args);if(r.error)return{error:"net"};var d=r.data||{};if(d.error==="signed_out"){out();say("Please sign in again.")}return d}
+  var tab=function(n){$("#f1").hidden=n!==1;$("#f2").hidden=n!==2;$("#t1").className="btn sm"+(n===1?"":" line");$("#t2").className="btn sm"+(n===2?"":" line");$("#t1").style.color=n===1?"":"var(--txt)";$("#t2").style.color=n===2?"":"var(--txt)";say("")};
+  $("#t1").onclick=function(){tab(1)};$("#t2").onclick=function(){tab(2)};
+  $("#again").onclick=function(){$("#s1").hidden=false;$("#s2").hidden=true;say("")};
+  $("#f1").onsubmit=async function(e){e.preventDefault();var f=e.target,b=e.submitter;if(b)b.disabled=true;
+    try{if(!$("#s1").hidden){var d=await call("cust_otp_request",{p_phone:f.phone.value});
+        if(d.ok){$("#s1").hidden=true;$("#s2").hidden=false;say("We sent a 6-digit code to "+f.phone.value+". It works for 10 minutes. If it does not arrive, use an order number instead.",true);f.code.focus()}else say(d.error==="off"?"Sign-in is not switched on yet. Please call 0711 952 924.":ERR[d.error]||"Something went wrong. Please try again.")}
+      else{var v=await call("cust_otp_verify",{p_phone:f.phone.value,p_code:f.code.value});if(v.ok){save(v.token);say("");load()}else say(ERR[v.error]||"Something went wrong. Please try again.")}}
+    finally{if(b)b.disabled=false}};
+  $("#f2").onsubmit=async function(e){e.preventDefault();var f=e.target,d=await call("cust_login_order",{p_order:f.no.value.trim(),p_phone:f.phone.value});if(d.ok){save(d.token);say("");load()}else say(ERR[d.error]||"Something went wrong. Please try again.")};
+  async function products(){if(!prods){try{prods=await WEB.products()}catch(_){prods={list:[]}}}return prods}
+  async function load(){var d=await call("cust_home",{p_token:tok});if(!d.ok){$("#login").hidden=false;$("#home").hidden=true;return}
+    me=d;if(!zones.length){var z=await WEB.db.rpc("shop_zones");zones=(z.data||[]).filter(function(x){return x.kind==="delivery"})}draw();}
+  var zname=function(id){var z=zones.find(function(x){return x.id===id});return z?z.name:""};
+  function draw(){var h='<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center"><div><small style="color:var(--mut)">Signed in as</small><div class="ordno" style="font-size:1.3rem">'+E(me.name||me.phone)+'</div><small style="color:var(--mut)">'+E(me.phone)+'</small></div><button class="btn sm line" id="so" type="button" style="color:var(--txt)">Sign out</button></div></div>';
+    h+='<div class="card" style="margin-top:16px"><h3>My orders</h3>'+(me.orders.length?me.orders.map(function(o,i){return '<div class="sumrow" style="align-items:flex-start;flex-wrap:wrap;gap:8px"><span><b>'+E(o.order_no)+'</b> <span class="pill">'+E(o.status)+'</span><br><small style="color:var(--mut)">'+E(when(o.placed))+' · '+o.items.map(function(x){return E(x.name)+' × '+Number(x.qty)}).join(", ")+'</small></span><span style="text-align:right"><b>'+K(o.total)+'</b><br><a class="btn sm line" style="color:var(--txt)" href="track.html?order='+encodeURIComponent(o.order_no)+'" data-track>Track</a> <button class="btn sm" type="button" data-re="'+i+'">Order again</button></span></div>'}).join(""):'<p style="color:var(--mut)">No orders yet with this phone number. <a href="shop.html">Browse the shop</a></p>')+'<p class="msg" id="rem" role="status"></p></div>';
+    h+='<div class="card" style="margin-top:16px"><h3>Quotations</h3>'+(me.quotes.length?me.quotes.map(function(q){return '<div class="sumrow" style="flex-wrap:wrap;gap:8px"><span><b>'+E(q.doc_no)+'</b> <small style="color:var(--mut)">'+E(when(q.date))+(q.valid_until?' · valid until '+E(when(q.valid_until)):'')+'</small></span><span><b>'+K(q.total)+'</b> '+(q.state==="Accepted"?'<span class="pill ok">Accepted</span>':q.state==="Sent"?'<button class="btn sm" type="button" data-qa="'+q.id+'">Accept</button> <button class="btn sm line" style="color:var(--txt)" type="button" data-qq="'+q.id+'">Ask a question</button>':'<span class="pill">'+E(q.state||"")+'</span>')+'</span></div><div id="qn'+q.id+'"></div>'}).join(""):'<p style="color:var(--mut)">No quotations from us at the moment.</p>')+'<p class="msg" id="qm" role="status"></p></div>';
+    h+='<div class="card" style="margin-top:16px"><h3>Saved addresses</h3>'+(me.addresses.length?me.addresses.map(function(a){return '<div class="sumrow" style="flex-wrap:wrap;gap:8px"><span><b>'+E(a.label)+'</b>'+(a.is_default?' <span class="pill ok">Default</span>':'')+'<br><small style="color:var(--mut)">'+E(a.address)+(zname(a.zone_id)?' · '+E(zname(a.zone_id)):'')+'</small></span><span><button class="btn sm line" style="color:var(--txt)" type="button" data-ae="'+a.id+'">Edit</button> <button class="btn sm line" style="color:var(--txt)" type="button" data-ad="'+a.id+'">Remove</button></span></div>'}).join(""):'<p style="color:var(--mut)">No saved addresses.</p>')+
+      '<form id="af" style="margin-top:12px"><input type="hidden" name="id"><div class="row2"><label>Name for it (Home, Work…)<input name="label" maxlength="30" required></label><label>Delivery area<select name="zone"><option value="">Choose…</option>'+zones.map(function(z){return '<option value="'+z.id+'">'+E(z.name)+'</option>'}).join("")+'</select></label></div><label>Address and landmark<textarea name="address" maxlength="300" required></textarea></label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="def" style="width:auto"> Make this my default</label><button class="btn sm" type="submit" style="margin-top:8px">Save address</button> <button class="btn sm line" id="ac" type="button" hidden style="color:var(--txt)">Cancel</button></form><p class="msg" id="am" role="status"></p></div>';
+    h+='<div class="card" style="margin-top:16px"><h3>My details</h3><form id="pf"><div class="row2"><label>Name<input name="name" maxlength="80" value="'+E(me.name||"")+'" autocomplete="name"></label><label>Email (optional)<input name="email" type="email" maxlength="120" value="'+E(me.email||"")+'" autocomplete="email"></label></div><button class="btn sm" type="submit" style="margin-top:8px">Save</button></form><p class="msg" id="pm" role="status"></p></div>';
+    if(me.requests.length)h+='<div class="card" style="margin-top:16px"><h3>My requests to us</h3>'+me.requests.map(function(r){return '<div class="sumrow" style="flex-wrap:wrap;gap:8px"><span><b>'+E(r.topic||"Message")+'</b> <small style="color:var(--mut)">'+E(when(r.at))+'</small><br><small style="color:var(--mut)">'+E(r.message||"")+'</small></span><span class="pill">'+E(r.status||"")+'</span></div>'}).join("")+'</div>';
+    $("#login").hidden=true;var H=$("#home");H.innerHTML=h;H.hidden=false;wire()}
+  function msg(id,t,ok){var e=$(id);e.className="msg"+(ok?" ok":" bad");e.textContent=t}
+  function wire(){
+    $("#so").onclick=async function(){await call("cust_logout",{p_token:tok});out();say("You are signed out.",true)};
+    document.querySelectorAll("[data-track]").forEach(function(a){a.onclick=function(){try{sessionStorage.setItem("fk_tp",me.phone)}catch(_){}}});
+    document.querySelectorAll("[data-re]").forEach(function(b){b.onclick=async function(){var o=me.orders[Number(b.dataset.re)],p=await products(),by={};(p.list||[]).forEach(function(x){by[x.id]=x});var n=0,skip=[];
+      o.items.forEach(function(it){var x=by[it.item_id];if(!x||x.avail==="quote"||WEB.maxQty(x)<1){skip.push(it.name);return}WEB.cart.add(x.id,Math.min(Number(it.qty),WEB.maxQty(x)),WEB.maxQty(x));n++});
+      if(!n){msg("#rem","None of these items are available right now. Please call 0711 952 924.");return}
+      if(skip.length){msg("#rem","Added to your cart. Not available now: "+skip.join(", ")+". Taking you to checkout…",true);setTimeout(function(){location.href="checkout.html"},1800)}else location.href="checkout.html"}});
+    function qform(id,acc){var b=$("#qn"+id);b.innerHTML='<div style="margin:8px 0"><label>'+(acc?"Anything we should know? (optional)":"Your question")+'<textarea maxlength="400" id="qt'+id+'"></textarea></label><button class="btn sm" type="button" id="qs'+id+'">'+(acc?"Confirm acceptance":"Send")+'</button></div>';
+      $("#qs"+id).onclick=async function(){var t=$("#qt"+id).value;if(!acc&&!t.trim()){msg("#qm","Please type your question.");return}var d=await call("cust_quote_respond",{p_token:tok,p_doc:id,p_accept:acc,p_note:t});
+        if(d.ok){msg("#qm",acc?"Thank you. We have your acceptance and will be in touch shortly.":"Thank you. We will reply to you shortly.",true);b.innerHTML="";load()}else msg("#qm",d.error==="too_many"?"Too many messages today. Please call us.":"Something went wrong. Please try again.")}}
+    document.querySelectorAll("[data-qa]").forEach(function(b){b.onclick=function(){qform(Number(b.dataset.qa),true)}});
+    document.querySelectorAll("[data-qq]").forEach(function(b){b.onclick=function(){qform(Number(b.dataset.qq),false)}});
+    var af=$("#af"),ac=$("#ac");function reset(){af.reset();af.id.value="";ac.hidden=true}ac.onclick=reset;
+    document.querySelectorAll("[data-ae]").forEach(function(b){b.onclick=function(){var a=me.addresses.find(function(x){return x.id===Number(b.dataset.ae)});if(!a)return;af.id.value=a.id;af.label.value=a.label;af.zone.value=a.zone_id||"";af.address.value=a.address;af.def.checked=a.is_default;ac.hidden=false;af.scrollIntoView({block:"center"})}});
+    document.querySelectorAll("[data-ad]").forEach(function(b){b.onclick=async function(){var d=await call("cust_address_delete",{p_token:tok,p_id:Number(b.dataset.ad)});if(d.ok)load();else msg("#am","Something went wrong. Please try again.")}});
+    af.onsubmit=async function(e){e.preventDefault();var d=await call("cust_address_save",{p_token:tok,p_id:af.id.value?Number(af.id.value):null,p_label:af.label.value,p_zone:af.zone.value?Number(af.zone.value):null,p_address:af.address.value,p_default:af.def.checked});
+      if(d.ok)load();else msg("#am",d.error==="limit"?"You can save up to 5 addresses. Remove one first.":d.error==="address"?"Please enter a fuller address.":"Something went wrong. Please try again.")};
+    $("#pf").onsubmit=async function(e){e.preventDefault();var f=e.target,d=await call("cust_profile_set",{p_token:tok,p_name:f.name.value,p_email:f.email.value});if(d.ok){me.name=f.name.value.trim()||null;me.email=f.email.value.trim()||null;msg("#pm","Saved.",true);try{localStorage.setItem("fk_me",JSON.stringify({name:me.name||"",phone:me.phone}))}catch(_){}}else msg("#pm","Something went wrong. Please try again.")};
+  }
+  if(tok)load();else $("#login").hidden=false;
+})();
+</script><script>if("serviceWorker" in navigator && location.protocol.startsWith("http")) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script></body></html>

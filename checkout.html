@@ -56,6 +56,14 @@
     $("#zone").innerHTML=dz.map(function(x){return '<option value="'+x.id+'">'+E(x.name)+' · '+K(x.fee)+(x.eta?" · "+E(x.eta):"")+'</option>'}).join("");
     document.querySelectorAll("input[name=ful]").forEach(function(r){r.onchange=ful});$("#zone").onchange=sums;var cg=await WEB.db.rpc("shop_config");if(cg.data)cfg=cg.data;ful();
     try{var last=JSON.parse(localStorage.getItem("fk_me")||"null");if(last){$("#f").name.value=last.name||"";$("#f").phone.value=last.phone||""}}catch(_){}
+    var ct=WEB.safe(function(){return localStorage.getItem("fk_ct")});
+    if(ct){var h=await WEB.db.rpc("cust_home",{p_token:ct}),m=h.data;
+      if(m&&m.ok){var F=$("#f");if(m.name)F.name.value=m.name;F.phone.value=m.phone;if(m.email&&!F.email.value)F.email.value=m.email;
+        if(m.addresses&&m.addresses.length&&dz.length){var sel=document.createElement("label");sel.innerHTML='Use a saved address<select id="sa"><option value="">Choose…</option>'+m.addresses.map(function(a){return '<option value="'+a.id+'">'+E(a.label)+' · '+E(a.address.slice(0,40))+'</option>'}).join("")+'</select>';$("#addr").insertBefore(sel,$("#addr").firstChild);
+          function fill(a){if(a.zone_id&&dz.some(function(x){return x.id===a.zone_id}))$("#zone").value=String(a.zone_id);F.address.value=a.address;sums()}
+          $("#sa").onchange=function(){var a=m.addresses.find(function(x){return String(x.id)===$("#sa").value});if(a)fill(a)};
+          var df=m.addresses.find(function(x){return x.is_default});if(df){$("#sa").value=String(df.id);fill(df)}}
+        var n=document.createElement("small");n.style.cssText="display:block;color:var(--mut);margin-top:6px";n.innerHTML='Signed in as '+E(m.phone)+' · <a href="my.html">My account</a>';F.phone.parentNode.appendChild(n)}}
   }
   var CP={invalid:"That code is not valid.",expired:"That code has expired.",not_started:"That code is not active yet.",used_up:"That code has been fully used.",already_used:"This phone number has already used that code.",own:"You cannot use your own agent code.",too_many:"Too many tries. Please wait a little.",no_margin:"That code cannot be used on these items."};
   function cpMsg(d){return d.error==="min_order"?"That code needs items worth at least "+K(d.min)+".":(CP[d.error||d.why]||"That code could not be used.")}

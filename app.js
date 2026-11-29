@@ -187,6 +187,7 @@ async function openForm(key, row) {
     ${key === "sales" && !row ? linesBlock("sales", [], "More items on this sale") : key === "repairs" && (can("repairs.add") || can("repairs.edit")) ? linesBlock("repairs", oldItems, "More parts and items used (as many as you need)") : ""}
     <div class="bar" style="margin-top:14px"><button class="btn" value="save">Save</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>`;
   wireLines(f, key);
+  if (key === "enquiries" && row && can("docs.add") && can("orders.view")) f.querySelector(".bar").insertAdjacentHTML("afterbegin", `<button class="btn ghost" value="quote" formnovalidate title="Start a draft quotation for this customer">Make quotation</button>`);
   if (key === "sales") { const pf = f.elements.payment; if (pf && row) pf.dataset.v = row.payment || ""; wireSaleSplit(f, !row);
     if (!row && f.elements.receipt_no && !f.elements.receipt_no.value) { const rn = await db.rpc("next_sale_receipt"); if (!rn.error && rn.data) f.elements.receipt_no.value = rn.data; } }
   if (key === "services" && !row && f.elements.payment && f.elements.mpesa_ref) wireSalePrompt(f, f.elements.payment, () => Number(f.elements.qty.value || 0) * Number(f.elements.unit_price.value || 0), { ref: "Print/Cyber", purpose: "Printing & Cyber" });
@@ -196,6 +197,7 @@ async function openForm(key, row) {
   if (key === "repairs" && !row) billFn = await wireRepairBill(f);
   f.oninput = e => { pasteFix(e); if (billFn) billFn(); };
   f.onsubmit = async e => {
+    if (e.submitter.value === "quote") { e.preventDefault(); const r = await db.rpc("enquiry_to_quote", { p_id: row.id }); if (r.error) return toast(r.error.message); dlg.close(); toast("Draft quotation " + (r.data.doc_no || "") + " created. Find it under Documents."); route(); return; }
     if (e.submitter.value !== "save") return;
     e.preventDefault();
     const data = readForm(f, def.fields);
