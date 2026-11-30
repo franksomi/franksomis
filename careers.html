@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Careers | Franksomi Solution Ltd</title><meta name="description" content="Work with Franksomi Solution Ltd in Meru, Kenya. See open jobs and apply online."><meta name="theme-color" content="#0E152B">
+<link rel="icon" href="media/emblem.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700;800&display=swap"><link rel="stylesheet" href="web.css">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><a class="skip" href="#main">Skip to content</a><div id="siteHeader"></div>
+
+<section class="shophead"><div class="wrap"><span class="kicker">Careers</span><h1 style="font-size:clamp(1.8rem,5vw,2.6rem)">Work with us</h1><p>Franksomi Solution Ltd is a small, busy business in Meru, Kenya: phone and laptop repair, networking, CCTV, electrical work, printing and an online shop. See what is open and apply below.</p></div></section>
+<main id="main" class="wrap" style="padding:30px 18px 70px;max-width:860px">
+  <div id="jobs"><p class="msg">Loading jobs…</p></div>
+  <form class="card" id="f" novalidate hidden>
+    <h3 style="margin-top:0" id="ft">Apply</h3>
+    <div class="trackbox" style="margin-top:0"><input name="name" placeholder="Your full name" required maxlength="80" aria-label="Your full name" autocomplete="name"><input name="phone" type="tel" placeholder="Your phone (07XX XXX XXX)" required aria-label="Your phone" autocomplete="tel"></div>
+    <div class="trackbox" style="margin-top:10px"><input name="email" type="email" placeholder="Email (optional)" maxlength="120" aria-label="Email" autocomplete="email"></div>
+    <div class="trackbox" style="margin-top:10px"><input name="note" placeholder="A few words about you and why you fit (optional)" maxlength="1500" aria-label="About you"></div>
+    <div style="margin-top:10px"><label style="display:block;color:var(--mut);font-size:.9rem">Your CV (optional; PDF or Word, up to 3 MB)</label><input name="cv" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></div>
+    <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <label style="display:flex;gap:10px;align-items:flex-start;margin:16px 0 0"><input type="checkbox" name="consent" style="width:auto;margin-top:4px"><span>I agree that Franksomi Solution Ltd keeps my details and CV to consider me for this job, and may contact me by SMS or phone about it. If I am not chosen, my application is deleted after about six months.</span></label>
+    <div class="trackbox"><button class="btn green" id="go" type="submit">Send my application</button> <button class="btn line" id="cancel" type="button">Cancel</button></div>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  </form>
+  <div id="out" hidden class="card" style="margin-top:16px"></div>
+  <section class="card" style="margin-top:26px"><h3 style="margin-top:0">Already applied?</h3><p style="margin-top:0;color:var(--mut)">Type the reference we texted you and the phone number you used.</p>
+    <form id="sf" class="trackbox" style="margin-top:0"><input name="ref" placeholder="Reference (APP-XXXXXX)" maxlength="12" aria-label="Reference" autocomplete="off"><input name="phone" type="tel" placeholder="Your phone" aria-label="Phone"><button class="btn" type="submit">Check</button></form><div id="sout" aria-live="polite"></div></section>
+</main>
+<div id="siteFooter"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="web.js"></script>
+<script>
+(function(){
+  var E=WEB.esc,$=WEB.$,busy=false,cur=null,cfg=window.APP_CONFIG||{};WEB.chrome("careers.html");
+  var ERR={consent:"Please tick the box so we may keep your details and contact you.",name:"Please enter your full name.",phone:"Please enter a valid Safaricom or Airtel mobile number.",email:"That email address does not look right.",closed:"Sorry, this job is no longer open.",already:"You have already applied for this job. Use the box at the bottom to check on it.",too_many:"Too many tries. Please wait a while and try again.",note:"Please keep your note under 1500 characters.",invalid:"Something went wrong. Please try again."};
+  function say(t,bad){var m=$("#msg");m.textContent=t||"";m.style.color=bad?"#b42318":""}
+  function d(x){return x?new Date(x+"T12:00:00").toLocaleDateString("en-KE",{day:"numeric",month:"long",year:"numeric"}):""}
+  function para(t){return E(t||"").split(/\n+/).map(function(x){return "<p style=\"margin:6px 0\">"+x+"</p>"}).join("")}
+  var jobs=[];
+  async function load(){
+    if(!WEB.db){$("#jobs").innerHTML='<p>This page is not switched on yet. Please call 0711 952 924.</p>';return}
+    var r=await WEB.db.rpc("careers_list");jobs=r.data||[];
+    if(!jobs.length){$("#jobs").innerHTML='<div class="card"><h3 style="margin-top:0">No jobs open right now</h3><p>Nothing is open at the moment. Please check again soon, or call 0711 952 924.</p></div>';return}
+    $("#jobs").innerHTML=jobs.map(function(j){return '<article class="card" style="margin-bottom:14px"><h3 style="margin:0">'+E(j.title)+'</h3><p style="margin:4px 0;color:var(--mut)">'+[j.department,j.type,j.location].filter(Boolean).map(E).join(" · ")+(j.closes_on?' · apply by '+E(d(j.closes_on)):'')+'</p>'+para(j.description)+(j.requirements?'<h4 style="margin:12px 0 2px">What we are looking for</h4>'+para(j.requirements):'')+'<p><button class="btn green" data-apply="'+j.id+'">Apply for this job</button></p></article>'}).join("");
+    var ld=jobs.map(function(j){var o={"@context":"https://schema.org","@type":"JobPosting",title:j.title,description:(j.description||"")+(j.requirements?"\n\n"+j.requirements:""),datePosted:j.posted||undefined,validThrough:j.closes_on||undefined,employmentType:({"Full-time":"FULL_TIME","Part-time":"PART_TIME",Contract:"CONTRACTOR",Casual:"TEMPORARY",Internship:"INTERN"})[j.type],hiringOrganization:{"@type":"Organization",name:"Franksomi Solution Ltd",sameAs:"https://www.franksomi.com"},jobLocation:{"@type":"Place",address:{"@type":"PostalAddress",addressLocality:"Meru",addressCountry:"KE"}},directApply:true};return o});
+    var s=document.createElement("script");s.type="application/ld+json";s.textContent=JSON.stringify(ld);document.head.appendChild(s);
+    var q=new URLSearchParams(location.search).get("job");if(q&&jobs.some(function(j){return String(j.id)===q}))open(Number(q));
+  }
+  function open(id){cur=jobs.find(function(j){return j.id===id});if(!cur)return;$("#ft").textContent="Apply: "+cur.title;var f=$("#f");f.hidden=false;$("#out").hidden=true;say("");f.scrollIntoView({behavior:"smooth",block:"start"})}
+  $("#jobs").onclick=function(e){var b=e.target.closest("[data-apply]");if(b)open(Number(b.dataset.apply))};
+  $("#cancel").onclick=function(){$("#f").hidden=true};
+  $("#f").onsubmit=async function(e){e.preventDefault();if(busy||!cur)return;var f=e.target;say("");
+    if(!f.name.value.trim()){say(ERR.name,1);return}if(!f.phone.value.trim()){say(ERR.phone,1);return}if(!f.consent.checked){say(ERR.consent,1);return}
+    var file=f.cv.files[0];if(file&&file.size>3*1024*1024){say("That file is over 3 MB. Please send a smaller one.",1);return}
+    if(file&&!/\.(pdf|docx?)$/i.test(file.name)){say("Please attach a PDF or Word file.",1);return}
+    busy=true;$("#go").disabled=true;say("Sending your application…");
+    try{
+      var r=await WEB.db.rpc("careers_apply",{p:{vacancy_id:cur.id,name:f.name.value,phone:f.phone.value,email:f.email.value,note:f.note.value,consent:true,website:f.website.value}});var x=r.data||{};
+      if(r.error||!x.ok){say(ERR[x.error]||"We could not send your application. Please call 0711 952 924.",1);return}
+      var cvOk=null;
+      if(file){cvOk=false;try{var fd=new FormData();fd.append("ref",x.ref);fd.append("token",x.token);fd.append("file",file);
+        var u=await fetch(cfg.SUPABASE_URL+"/functions/v1/apply-cv",{method:"POST",headers:{apikey:cfg.SUPABASE_ANON_KEY,authorization:"Bearer "+cfg.SUPABASE_ANON_KEY},body:fd});cvOk=u.ok}catch(_){cvOk=false}}
+      f.hidden=true;var o=$("#out");o.hidden=false;
+      o.innerHTML='<h3 style="margin-top:0">Thank you. Your application is in.</h3><p>Your reference is <b>'+E(x.ref)+'</b>. We have also texted it to you. Keep it to check progress below.</p>'+(file?(cvOk?'<p>Your CV was received.</p>':'<p style="color:#b54708"><b>We could not attach your CV.</b> Your application is saved. Please call 0711 952 924 to send it another way.</p>'):'')+'<p><a class="btn line" href="careers.html">Back to jobs</a></p>';
+      f.reset();say("");
+    }catch(x2){say("Something went wrong. Please try again or call 0711 952 924.",1)}finally{busy=false;$("#go").disabled=false}};
+  $("#sf").onsubmit=async function(e){e.preventDefault();var f=e.target,o=$("#sout");o.innerHTML="";if(!WEB.db)return;
+    var r=await WEB.db.rpc("careers_status",{p_ref:f.ref.value,p_phone:f.phone.value}),x=r.data||{};
+    if(!x.ok){o.innerHTML='<p style="color:#b42318">'+(x.error==="too_many"?"Too many tries. Please wait a while.":"We could not find that application. Check the reference and the phone number you used.")+'</p>';return}
+    var i=x.interview;o.innerHTML='<div style="margin-top:10px"><b>'+E(x.job)+'</b> <small style="color:var(--mut)">applied '+E(d(x.applied))+'</small><p style="margin:6px 0"><b>'+E(x.stage==="Rejected"?"Not selected this time":x.stage)+'</b>: '+E(x.message)+'</p>'+(i?'<p style="margin:6px 0"><b>Interview:</b> '+E(new Date(i.at).toLocaleString("en-KE",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Nairobi"}))+' ('+E(i.mode)+(i.place?", "+E(i.place):"")+')</p>':'')+'</div>'};
+  load();
+})();
+</script><script>if("serviceWorker" in navigator && location.protocol.startsWith("http")) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script></body></html>
