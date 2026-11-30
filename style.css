@@ -89,3 +89,18 @@ td.acts{white-space:normal}td.acts .btn{margin:2px 2px 2px 0}
 .cp{border:0;background:transparent;cursor:pointer;color:var(--mut);padding:0 4px;font-size:14px;line-height:1}.cp:hover{color:inherit}
 
 .tag.warn{background:#fef0c7;color:#93370d}.ins{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ins li{padding:8px 12px;border-radius:10px;background:var(--line);border-left:4px solid var(--blue)}.ins li.good{border-color:#12b76a}.ins li.warn{border-color:#ff914d}.ins li.bad{border-color:#e5484d}
+
+/* item picker (v54) */
+.sp{position:relative;min-width:0}.sp .sp-in{width:100%;padding-right:30px;font-size:16px;box-sizing:border-box}
+.sp .sp-x{display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mut);cursor:pointer;font-size:14px;padding:6px 8px;line-height:1}
+.sp.has .sp-x{display:block}.sp .sp-sel{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;margin:0}
+.xline .sp.xi{flex:2 1 220px;min-width:0}
+.sp-panel{position:fixed;z-index:10000;background:var(--card,#fff);color:var(--txt);border:1px solid var(--line,#d0d5dd);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22);display:flex;flex-direction:column;overflow:hidden}
+.sp-c{display:flex;gap:6px;overflow-x:auto;padding:8px;border-bottom:1px solid var(--line,#e4e7ec);flex:0 0 auto;-webkit-overflow-scrolling:touch}
+.sp-chip{white-space:nowrap;border:1px solid var(--line,#d0d5dd);background:transparent;color:inherit;border-radius:999px;padding:4px 10px;font-size:.82rem;cursor:pointer}.sp-chip span{opacity:.6;margin-left:2px}
+.sp-chip.on{background:var(--blue,#0d6eae);border-color:var(--blue,#0d6eae);color:#fff}
+.sp-l{overflow-y:auto;flex:1 1 auto;-webkit-overflow-scrolling:touch}
+.sp-h{padding:6px 10px 2px;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mut,#667085)}
+.sp-r{padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--line,#f2f4f7);min-height:40px}.sp-r small{color:var(--mut,#667085);display:block}
+.sp-r.on,.sp-r:hover{background:rgba(11,95,255,.1)}.sp-r.out{opacity:.6}.sp-no{color:#b42318;font-weight:600}
+.sp-e{padding:10px;color:var(--mut,#667085);font-size:.88rem}

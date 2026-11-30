@@ -11,7 +11,7 @@ const atCharge = (kind, amt) => { const r = AT_TARIFF.find(x => amt >= x[0] && a
 async function airtimePage() {
   const rows = ((await db.from("airtime_v").select("*").order("id", { ascending: false }).limit(200)).data) || [];
   const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-  const day = rows.filter(r => r.status === "Success" && String(r.finished_at || r.created_at).slice(0, 10) === today);
+  const day = rows.filter(r => r.status === "Success" && new Date(new Date(r.finished_at || r.created_at).getTime() + 3 * 3600e3).toISOString().slice(0, 10) === today);
   const mg0 = can("airtime.manage"), tops = mg0 ? ((await db.from("airtime_topups").select("*").order("id", { ascending: false }).limit(6)).data || []) : [], bk = mg0 ? ((await db.rpc("airtime_float_books")).data || null) : null;
   const fl = rows.find(r => r.float_after !== null && r.float_after !== undefined), owed = rows.filter(r => r.status === "Failed" && r.refund_due);
   const pend = rows.filter(r => r.status === "Awaiting payment" || r.status === "Sending" || r.status === "Submitted");
