@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your quotation | Franksomi Solution Ltd</title><meta name="description" content="View and accept your quotation from Franksomi Solution Ltd."><meta name="theme-color" content="#0E152B">
+<link rel="icon" href="media/emblem.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700;800&display=swap"><link rel="stylesheet" href="web.css">
+<link rel="manifest" href="site.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><a class="skip" href="#main">Skip to content</a><div id="siteHeader"></div>
+
+<style>
+.qd{width:100%;border-collapse:collapse}.qd th,.qd td{padding:8px 6px;border-bottom:1px solid var(--line,#e4e7ec);text-align:left;vertical-align:top}.qd .n{text-align:right;white-space:nowrap}
+.qd tfoot td,.qd tfoot th{border-bottom:0}.qbox{border-radius:12px;padding:14px 16px;margin:14px 0}.qbox.ok{background:#e8f6ee;border:1px solid #9fd6b5}.qbox.warn{background:#fff4e0;border:1px solid #f1c27d}.qbox.bad{background:#fdecea;border:1px solid #f0a8a0}
+.qkv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:8px 0}.qkv dt{color:var(--mut)}.qkv dd{margin:0}
+@media print{#siteHeader,#siteFooter,.noprint,.skip,#cw,.chatbtn,[id^=chat]{display:none!important}body{background:#fff!important;color:#000!important}.card{box-shadow:none!important;border:0!important}}
+</style>
+<main id="main" class="wrap" style="padding:30px 18px 70px;max-width:820px"><div id="q"><p class="msg">Loading your quotation…</p></div></main>
+<div id="siteFooter"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script><script src="web.js"></script>
+<script>
+(function(){
+  var E=WEB.esc,$=WEB.$,W=WEB.W,tok=new URLSearchParams(location.search).get("t")||"",Q=null,busy=false;WEB.chrome("");
+  function k(v){return Number(v||0).toLocaleString("en-KE",{minimumFractionDigits:0,maximumFractionDigits:2})}
+  function d(x){return x?new Date(String(x).slice(0,10)+"T12:00:00").toLocaleDateString("en-KE",{day:"numeric",month:"long",year:"numeric"}):""}
+  var ERR={not_found:"This link is not valid, or it has been replaced. Please call us on "+W.phone+" and we will send a new one.",locked:"Too many tries. Please wait a while and try again.",unavailable:"This quotation is no longer available. Please call us on "+W.phone+".",
+    name:"Please type your full name.",note:"Please type your question.",expired:"Sorry, this quotation has expired. Please call us and we will update it.",closed:"This quotation is closed. Please call us on "+W.phone+".",too_many:"Too many messages today. Please call us on "+W.phone+"."};
+  function say(t,bad){var m=$("#qm");if(!m)return;m.textContent=t||"";m.style.color=bad?"#b42318":""}
+  function render(){
+    var x=Q,vat=Number(x.vat_rate)>0?(Number(x.subtotal)-Number(x.discount))*Number(x.vat_rate)/100:0;
+    var rows=x.items.map(function(i){return '<tr><td>'+E(i.desc)+'</td><td class="n">'+k(i.qty)+'</td><td class="n">'+k(i.price)+'</td><td class="n">'+k(Number(i.qty)*Number(i.price))+'</td></tr>'}).join("");
+    var foot=x.stated?'<tr><th colspan="3" class="n">TOTAL (KES)</th><th class="n">'+k(x.total)+'</th></tr>':
+      '<tr><td colspan="3" class="n">Subtotal</td><td class="n">'+k(x.subtotal)+'</td></tr>'+(Number(x.discount)>0?'<tr><td colspan="3" class="n">Discount</td><td class="n">&minus;'+k(x.discount)+'</td></tr>':'')+(vat?'<tr><td colspan="3" class="n">VAT ('+E(x.vat_rate)+'%)</td><td class="n">'+k(vat)+'</td></tr>':'')+'<tr><th colspan="3" class="n">TOTAL (KES)</th><th class="n">'+k(x.total)+'</th></tr>';
+    var status="";
+    if(x.state==="accepted")status='<div class="qbox ok"><b>Accepted</b>'+(x.accepted_name?' by '+E(x.accepted_name):'')+(x.accepted_at?' on '+E(d(x.accepted_at)):'')+'. Thank you. We will send you the invoice and arrange the next step.'+(x.revised_since?'<br><b>Note:</b> we changed this quotation after you accepted it. Please call us on '+E(W.phone)+' to confirm the new figures.':'')+'</div>';
+    else if(x.state==="expired")status='<div class="qbox warn"><b>This quotation expired on '+E(d(x.valid_until))+'.</b> Prices may have changed. Please call us on '+E(W.phone)+' and we will update it.</div>';
+    else if(x.state==="closed")status='<div class="qbox bad">This quotation is closed. Please call us on '+E(W.phone)+' if you still need it.</div>';
+    var act=x.state==="open"?'<div class="noprint" id="act" style="margin-top:18px"><h3 style="margin:0 0 8px">Happy with this quotation?</h3>'+
+      '<form id="af" novalidate><div class="trackbox" style="margin-top:0"><input name="name" placeholder="Your full name" maxlength="80" autocomplete="name" aria-label="Your full name" value=""></div>'+
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin:10px 0"><input type="checkbox" name="ok" style="width:auto;margin-top:4px"><span>I accept this quotation, its prices and the quantities above.</span></label>'+
+      '<button class="btn green" type="submit" id="ago">Accept quotation</button> <button class="btn line" type="button" id="qq" style="color:var(--txt)">Ask a question first</button></form>'+
+      '<form id="qf" hidden style="margin-top:12px"><label>Your question or change request<textarea name="note" maxlength="500" rows="3" style="width:100%"></textarea></label><button class="btn" type="submit" style="margin-top:8px">Send</button> <button class="btn line" type="button" id="qc" style="color:var(--txt)">Cancel</button></form><p class="msg" id="qm" role="status" aria-live="polite"></p></div>':'<p class="msg noprint" id="qm" role="status"></p>';
+    $("#q").innerHTML='<div class="card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><span class="kicker">Quotation</span><h1 style="font-size:clamp(1.6rem,5vw,2.2rem);margin:0">'+E(x.doc_no)+(Number(x.revision)>1?' <small style="font-size:.5em;color:var(--mut)">revision '+E(x.revision)+'</small>':'')+'</h1></div>'+
+      '<div class="noprint"><button class="btn line" type="button" id="pr" style="color:var(--txt)">Print or save as PDF</button></div></div>'+
+      '<p style="margin:6px 0;color:var(--mut)">From <b>'+E(W.name)+'</b> · '+E(W.addr)+' · '+E(W.phone)+' · '+E(W.email)+'</p>'+status+
+      '<dl class="qkv">'+(x.customer?'<dt>For</dt><dd>'+E(x.customer)+'</dd>':'')+(x.reference?'<dt>Reference</dt><dd>'+E(x.reference)+'</dd>':'')+(x.address?'<dt>Site</dt><dd>'+E(x.address)+'</dd>':'')+'<dt>Date</dt><dd>'+E(d(x.date))+'</dd>'+(x.valid_until?'<dt>Valid until</dt><dd>'+E(d(x.valid_until))+'</dd>':'')+'</dl>'+
+      '<div style="overflow-x:auto"><table class="qd"><thead><tr><th>Description</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Amount (KES)</th></tr></thead><tbody>'+rows+'</tbody><tfoot>'+foot+'</tfoot></table></div>'+
+      '<p style="color:var(--mut);font-size:.9rem;margin:12px 0 0">Prices in KES. Goods remain the property of '+E(W.name)+' until paid in full.</p>'+act+'</div>';
+    $("#pr").onclick=function(){window.print()};
+    if(x.state==="open"){
+      $("#qq").onclick=function(){$("#qf").hidden=false;$("#qf").note.focus()};$("#qc").onclick=function(){$("#qf").hidden=true};
+      $("#af").onsubmit=async function(e){e.preventDefault();if(busy)return;var f=e.target;say("");
+        if(f.name.value.trim().length<2){say(ERR.name,1);f.name.focus();return}if(!f.ok.checked){say("Please tick the box to accept.",1);return}
+        if(!confirm("Accept quotation "+x.doc_no+" for KES "+k(x.total)+"?"))return;
+        busy=true;$("#ago").disabled=true;say("Sending…");
+        try{var r=await WEB.db.rpc("quote_respond",{p_token:tok,p_accept:true,p_name:f.name.value,p_note:null}),y=r.data||{};
+          if(r.error||!y.ok){say(ERR[y.error]||"Something went wrong. Please try again or call "+W.phone+".",1);return}
+          await load(true)}catch(_){say("Something went wrong. Please try again or call "+W.phone+".",1)}finally{busy=false;var b=$("#ago");if(b)b.disabled=false}};
+      $("#qf").onsubmit=async function(e){e.preventDefault();if(busy)return;var f=e.target;say("");if(f.note.value.trim().length<3){say(ERR.note,1);return}busy=true;
+        try{var r=await WEB.db.rpc("quote_respond",{p_token:tok,p_accept:false,p_name:$("#af").name.value,p_note:f.note.value}),y=r.data||{};
+          if(r.error||!y.ok){say(ERR[y.error]||"Something went wrong. Please try again.",1);return}
+          f.hidden=true;f.reset();say("Thank you. We have your question and will reply shortly.")}catch(_){say("Something went wrong. Please try again.",1)}finally{busy=false}};
+    }
+  }
+  async function load(quiet){
+    if(!WEB.db||!tok){$("#q").innerHTML='<div class="card"><h3 style="margin-top:0">Your quotation</h3><p>'+E(tok?"This page is not switched on yet. Please call "+W.phone+".":ERR.not_found)+'</p></div>';return}
+    var r=await WEB.db.rpc("quote_public",{p_token:tok}),x=r.data||{};
+    if(r.error||!x.ok){$("#q").innerHTML='<div class="card"><h3 style="margin-top:0">Your quotation</h3><p>'+E(ERR[x.error]||"We could not open this quotation. Please call "+W.phone+".")+'</p></div>';return}
+    Q=x;render();if(quiet)window.scrollTo({top:0,behavior:"smooth"});
+  }
+  load();
+})();
+</script><script>if("serviceWorker" in navigator && location.protocol.startsWith("http")) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script></body></html>

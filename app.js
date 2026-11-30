@@ -944,6 +944,7 @@ async function docsPage() {
     if (bl && Number(bl.balance) > 0.005 && can(r.account_id ? "accounts.edit" : "income.add")) b.push(`<button class="btn sm" style="background:#12b76a" data-pay="${i}">Record payment</button>`);
     if (bl && Number(bl.paid) > 0) b.push(`<button class="btn sm ghost" data-pl="${i}">Payments</button>`);
     b.push(`<button class="btn sm pbtn" data-p="${i}">Print</button>`);
+    if (r.doc_type === "Quotation" && st === "Issued" && !isImp(r) && can("docs.add")) b.push(`<button class="btn sm" data-sh="${i}">Share link</button>`);
     if (isImp(r) && st === "Issued" && can("docs.issue") && r.doc_type === "Invoice") b.push(`<button class="btn sm ghost" data-et="${i}">eTIMS no.</button>`);
     if (!isImp(r) && st === "Issued") {
       if (can("docs.issue") && r.doc_type !== "Credit note") b.push(`<button class="btn sm ghost" data-rev="${i}">Revise</button>`);
@@ -983,6 +984,7 @@ async function docsPage() {
     const b = e.target.closest("button"); if (!b) return; const D = b.dataset, row = k => view[D[k]];
     if (D.e) { const r = row("e"); r.doc_type === "Delivery note" ? dnForm(r) : docForm(r); }
     else if (D.p) printCard("document", row("p"));
+    else if (D.sh) quoteShareDialog(row("sh"), docsPage);
     else if (D.pay) invPayDialog(bal[row("pay").id], docsPage);
     else if (D.pl) invPaymentsDialog(bal[row("pl").id], docsPage);
     else if (D.iss) { const r = row("iss"); if (!confirm(`Issue ${docNo(r)}? Once issued it cannot be edited or deleted: it can only be revised or cancelled.`)) return; if (await rpc("doc_issue", { p_id: r.id }, x => "Issued " + x.doc_no + (r.doc_type === "Invoice" ? ". Add its eTIMS number when you have it." : ""))) docsPage(); }
@@ -1167,6 +1169,27 @@ function importDialog() {
 const plusDays = (s, n) => { const x = new Date((s || iso(new Date())) + "T12:00:00"); x.setDate(x.getDate() + n); return iso(x); };
 const qState = r => r.doc_type !== "Quotation" || docSt(r) !== "Issued" || !r.quote_state ? "" : (r.quote_state === "Sent" && r.valid_until && r.valid_until < iso(new Date()) ? "Expired" : r.quote_state);
 const qTag = r => { const s = qState(r); return s ? ` <span class="tag ${s === "Accepted" ? "ok" : s === "Sent" ? "draft" : "bad"}">${s === "Sent" ? "Open" : s}</span>` : ""; };
+const quoteUrl = tok => new URL("q.html", (window.APP_CONFIG && APP_CONFIG.SITE_URL) || location.href).href.split("?")[0] + "?t=" + encodeURIComponent(tok);
+async function quoteShareDialog(r, after) {
+  const f = $("#dlgForm"), load = async () => { const x = await db.rpc("quote_link_get", { p_doc: r.id }); return x.error ? (toast(x.error.message), null) : x.data; };
+  let g = await load(); if (!g) return;
+  const draw = () => {
+    const url = quoteUrl(g.token), ph = String(r.contact || "").replace(/\D/g, "").replace(/^0/, "254").replace(/^7/, "2547").replace(/^1(\d{8})$/, "2541$1"), nm = String(r.customer || "").trim().split(/\s+/)[0] || "there";
+    const msg = `Hello ${nm}, here is your quotation ${docNo(r)} from ${SHOP.name} (KES ${kes(docTotals(r).total)}${r.valid_until ? ", valid until " + r.valid_until : ""}). You can view it and accept it online here: ${url}`;
+    const when = t => t ? new Date(t).toLocaleString("en-KE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    f.innerHTML = `<h2>Share quotation ${esc(docNo(r))}</h2><p style="margin-top:0">${esc(r.customer || "")} · KES ${kes(docTotals(r).total)}. Anyone with this link can see this quotation and accept it, so send it only to the client.</p>
+      <label>Link<input id="shu" readonly value="${esc(url)}" onfocus="this.select()"></label>
+      <div class="bar" style="margin-top:10px"><button class="btn" type="button" id="shc">Copy link</button><a class="btn" style="background:#12b76a" target="_blank" rel="noopener" href="https://wa.me/${ph.length >= 11 ? ph : ""}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a><button class="btn ghost" type="button" id="shn">Make a new link</button></div>
+      <p style="color:var(--mut);margin:8px 0">${g.accepted_at ? `<b style="color:#067647">Accepted online</b> by ${esc(g.accepted_name || "")} on ${esc(when(g.accepted_at))}.${g.invoice_no ? ` Draft invoice <b>${esc(g.invoice_no)}</b> is waiting for you under Quotes / Invoices / Receipts.` : ""}` : g.views ? `Opened ${g.views} time${g.views === 1 ? "" : "s"}; last ${esc(when(g.last_viewed_at))}. Not accepted yet.` : "Not opened yet."}</p>
+      <p style="color:var(--mut);margin:0 0 8px;font-size:.88rem">When the client accepts, the quotation is marked Accepted and a <b>draft</b> invoice is made. Nothing is issued or charged until you do it. “Make a new link” stops the old link working.</p>
+      <div class="bar"><button class="btn ghost" value="cancel" formnovalidate>Close</button></div>`;
+    f.oninput = null; f.onchange = null; f.onsubmit = null;
+    f.onclick = async e => { const b = e.target.closest("button"); if (!b || b.type !== "button") return;
+      if (b.id === "shc") { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (_) { $("#shu").select(); toast("Press Ctrl+C to copy"); } }
+      else if (b.id === "shn") { if (!confirm("Stop the old link working and make a new one?")) return; const x = await db.rpc("quote_link_revoke", { p_doc: r.id }); if (x.error) return toast(x.error.message); const n = await load(); if (n) { g = n; draw(); toast("New link made"); } } };
+  };
+  draw(); $("#dlg").onclose = () => { $("#dlg").onclose = null; after && after(); }; $("#dlg").showModal();
+}
 function quoteDialog(r, after) {
   const f = $("#dlgForm"), cur = r.quote_state || "Sent";
   f.innerHTML = `<h2>Quotation ${esc(docNo(r))}: where does it stand?</h2><p style="margin-top:0">${esc(r.customer)} · KES ${kes(docTotals(r).total)}</p><div class="grid">
@@ -1484,9 +1507,9 @@ async function quotesPage() {
   const draw = () => { const list = showAll ? all : open;
     $("#qtb").innerHTML = list.map((r, i) => `<tr><td><b>${esc(docNo(r))}</b>${qTag(r)}</td><td>${esc(r.customer)}${r.lpo_no ? `<br><small>LPO ${esc(r.lpo_no)}</small>` : ""}</td><td class="n">${kes(docTotals(r).total)}</td><td class="n">${ageOf(r)} d</td><td>${esc(r.valid_until || "")}</td>
       <td>${qState(r) === "Sent" ? (r.follow_up ? `${r.follow_up <= today ? `<span class="tag bad">${esc(r.follow_up)}</span>` : esc(r.follow_up)}` : "—") : esc(r.outcome_note || "")}</td>
-      <td class="acts">${can("docs.issue") ? `<button class="btn sm" data-qs="${i}">Status</button>` : ""} ${can("docs.add") && qState(r) !== "Accepted" ? `<button class="btn sm ghost" data-cv="${i}">Convert to invoice</button>` : ""} <button class="btn sm pbtn" data-p="${i}">Print</button></td></tr>`).join("") || `<tr><td colspan="7">${showAll ? "No quotations yet." : "No open quotations. Quotations you issue appear here until they are accepted, lost or expire."}</td></tr>`;
+      <td class="acts">${can("docs.issue") ? `<button class="btn sm" data-qs="${i}">Status</button>` : ""} ${can("docs.add") && !isImp(r) ? `<button class="btn sm" data-sh="${i}">Share link</button>` : ""} ${can("docs.add") && qState(r) !== "Accepted" ? `<button class="btn sm ghost" data-cv="${i}">Convert to invoice</button>` : ""} <button class="btn sm pbtn" data-p="${i}">Print</button></td></tr>`).join("") || `<tr><td colspan="7">${showAll ? "No quotations yet." : "No open quotations. Quotations you issue appear here until they are accepted, lost or expire."}</td></tr>`;
     $("#qtb").onclick = async e => { const b = e.target.closest("button"); if (!b) return; const D = b.dataset, row = k => list[D[k]];
-      if (D.qs) quoteDialog(row("qs"), quotesPage); else if (D.p) printCard("document", row("p"));
+      if (D.qs) quoteDialog(row("qs"), quotesPage); else if (D.p) printCard("document", row("p")); else if (D.sh) quoteShareDialog(row("sh"), quotesPage);
       else if (D.cv) { const x = await db.rpc("doc_convert_quote", { p_id: row("cv").id }); if (x.error) return toast(x.error.message); toast("Draft invoice " + x.data.doc_no + " created. Open it under Quotes / Invoices / Receipts."); quotesPage(); } }; };
   $("#view").innerHTML = `<h2>Open quotations</h2><div class="cards"><div class="card"><small>Open quotations</small><b>${open.length}</b></div><div class="card"><small>Value waiting</small><b>KES ${kes(val)}</b></div><div class="card"><small>To follow up now</small><b>${due}</b></div><div class="card"><small>Win rate, last 12 months</small><b>${rate == null ? "—" : rate + "%"}</b>${rate == null ? "" : `<small>${won} won · ${lostN} lost · ${expN} expired</small>`}</div></div>
     <p style="color:var(--mut)">A quotation is <b>open</b> from the day you issue it until you mark it accepted or lost, or its “valid until” date passes (30 days by default). Win rate counts quotations made in this app.</p>

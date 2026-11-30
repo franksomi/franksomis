@@ -2,6 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /app.html
 Disallow: /portal.html
+Disallow: /q.html
+Disallow: /my.html
 Disallow: /account.html
 Disallow: /checkout.html
 Disallow: /print.html
