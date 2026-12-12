@@ -55,7 +55,7 @@ const T = {
       ["shop_title", "Shop name (leave empty to use the description)", "text"], ["shop_brand", "Brand", "text"], ["shop_category_id", "Shop category (set up under Shop categories)", "shopcat"], ["shop_image", "Main photo (web address, or choose a file to upload)", "image", { full: 1 }],
       ["shop_images", "More photos (up to 6, one web address per line; choose files to add them)", "gallery", { full: 1 }], ["shop_desc", "Shop description (one or two sentences)", "text", { full: 1 }], ["shop_specs", "Specifications (one per line, like  Power: 20W)", "textarea", { full: 1 }]] },
   jobs: { title: "Field Jobs", view: "v_jobs", perm: "jobs", table: "field_jobs", order: "id", print: "fieldcard", mpay: "job", margin: 1,
-    cols: [["job_no", "Job No.", "cp"], ["started_on", "Started"], ["client_name", "Client"], ["site", "Site"], ["job_type", "Type"], ["contract_price", "Price", "n"], ["paid", "Paid", "n"], ["balance", "Balance", "n"], ["job_profit", "Job profit", "n", "owner"], ["status", "Stage", "tag"]],
+    cols: [["job_no", "Job No.", "cp"], ["started_on", "Started"], ["client_name", "Client"], ["site", "Site"], ["job_type", "Type"], ["contract_price", "Price", "n"], ["paid", "Paid", "n"], ["balance", "Balance", "n"], ["account_id", "Account", "acct"], ["job_profit", "Job profit", "n", "owner"], ["status", "Stage", "tag"]],
     fields: [["started_on", "Date started", "date", { today: 1 }], ["client_name", "Client name", "text", { req: 1 }], ["contact", "Contact", "text"], ["site", "Site / location", "text"],
       ["job_type", "Job type", "select:Electrical installation,CCTV installation,Networking,Electrical repair,CCTV repair,Transport / logistics,Other"],
       ["contract_price", "Contract price (KES)", "number"], ["status", "Stage (customer sees this)", "select:Booked,Site visit,Quote sent,Waiting for materials,In progress,Testing,On hold,Completed", { def: "Booked" }], ["completed_on", "Date completed", "date"],
@@ -210,7 +210,7 @@ async function openForm(key, row) {
     const checks = key === "repairs" ? { left_with: data.left_with || [], condition: data.condition || [] } : null;
     const alt = key === "repairs" ? { alt_name: data.alt_name || null, alt_phone: data.alt_phone || null } : null;
     if (checks) { delete data.left_with; delete data.condition; delete data.alt_name; delete data.alt_phone; }
-    if (def.fields.some(f => f[2] === "account") && "account_id" in data) {
+    if (def.fields.some(f => f[2] === "account") && "account_id" in data && "payment" in data) {
       if (data.payment === "On account" && !data.account_id) return toast("Choose the credit account this is billed to.");
       if (data.payment !== "On account") data.account_id = null;
     }
@@ -448,6 +448,10 @@ function wireSalePrompt(f, pay, total, opt = {}) {
 async function tablePage(key) {
   const def = T[key];
   const rows = must(await db.from(def.view).select("*").order(def.order, { ascending: false }).limit(500)) || [];
+  if (key === "jobs" && can("accounts.view")) {   // credit account each job is billed to
+    let jm = new Map(); try { const ja = await db.from("field_job_accounts").select("job_id,account_id"); jm = new Map(((ja && !ja.error && ja.data) || []).map(x => [x.job_id, x.account_id])); } catch (_) { }
+    rows.forEach(r => { r.account_id = jm.get(r.id) || null; });
+  }
   if (key === "repairs") {   // alternative contacts, shown beside the main contact
     const ac = await db.from("repair_contacts").select("*"), m = new Map(((ac.error ? [] : ac.data) || []).map(x => [x.repair_id, x]));
     rows.forEach(r => { const x = m.get(r.id); r.alt = x ? [x.alt_name, x.alt_phone].filter(Boolean).join(" ") : ""; r.alt_name = x?.alt_name || null; r.alt_phone = x?.alt_phone || null; });
@@ -462,7 +466,7 @@ async function tablePage(key) {
     if (t === "tag") return `<td><span class="tag ${v === "REORDER" || v === "In shop" ? "bad" : "ok"}">${esc(v)}</span></td>`;
     return `<td class="${t === "n" ? "n" : ""}">${t === "n" ? kes(v) : t === "dt" ? esc(String(v || "").replace("T", " ").slice(0, 16)) : t === "yn" ? (v ? "Yes" : "") : t === "acct" ? esc(acctName(v)) : esc(v)}</td>`; }).join("")}
     <td>${pm(def, "edit") ? `<button class="btn sm" data-edit="${i}">Edit</button>` : ""} ${def.print ? `<button class="btn sm pbtn" data-print="${i}">Print card</button>` : ""}${key === "sales" && r.receipt_no ? `<button class="btn sm ghost" data-rcpt="${i}">Receipt</button>` : ""}
-    ${def.margin && can("costs.view") ? `<button class="btn sm ghost" data-mg="${i}">Margin</button>` : ""}${((key === "repairs" && ["Ready for collection", "Collected"].includes(r.stage) && Number(r.balance_due) > 0) || (key === "jobs" && r.status === "Completed" && Number(r.balance) > 0)) && can("income.add") ? `<button class="btn sm" style="background:#12b76a" data-pi="${i}">Post income</button>` : ""}${key === "jobs" && r.status === "Completed" && can("projects.manage") ? `<button class="btn sm ghost" data-wp="${i}">Show on website</button>` : ""}${def.mpay && can("mpay.use") ? `<button class="btn sm" style="background:#12b76a" data-pay="${i}">M-Pesa</button>` : ""}${def.mpay === "repair" ? ` <button class="btn sm wabtn" data-wa="${i}">Send tracking link</button>` : ""}
+    ${def.margin && can("costs.view") ? `<button class="btn sm ghost" data-mg="${i}">Margin</button>` : ""}${((key === "repairs" && ["Ready for collection", "Collected"].includes(r.stage) && Number(r.balance_due) > 0) || (key === "jobs" && r.status === "Completed" && Number(r.balance) > 0)) && can("income.add") ? `<button class="btn sm" style="background:#12b76a" data-pi="${i}">Post income</button>` : ""}${key === "jobs" && can("accounts.view") && can("jobs.edit") ? `<button class="btn sm ghost" data-ja="${i}">${r.account_id ? "Bill to account" : "Credit account"}</button>` : ""}${key === "jobs" && r.status === "Completed" && can("projects.manage") ? `<button class="btn sm ghost" data-wp="${i}">Show on website</button>` : ""}${def.mpay && can("mpay.use") ? `<button class="btn sm" style="background:#12b76a" data-pay="${i}">M-Pesa</button>` : ""}${def.mpay === "repair" ? ` <button class="btn sm wabtn" data-wa="${i}">Send tracking link</button>` : ""}
     ${stk && r.category === "Stock purchase" ? (stk.has(r.id) ? `<button class="btn sm ghost" data-stku="${i}" title="Take this purchase back out of the inventory">In stock · Undo</button>` : `<button class="btn sm ghost" data-stk="${i}">Post to stock</button>`) : ""}
     ${pm(def, "delete") ? `<button class="btn sm warn" data-del="${i}">Delete</button>` : ""}</td></tr>`).join("");
   if (def.quick) await refreshLookups();
@@ -484,6 +488,7 @@ async function tablePage(key) {
     if (b.dataset.print) { let r = rows[b.dataset.print]; if (def.print === "jobcard") r = { ...r, ...(await repairChecks(r.id)), items: await repairItems(r.id) }; printCard(def.print, r); }
     if (b.dataset.mg) marginDialog("field_job", rows[b.dataset.mg]);
     if (b.dataset.wp) projectDialog(rows[b.dataset.wp], null);
+    if (b.dataset.ja) { jobAccountDialog(rows[b.dataset.ja]); return; }
     if (b.dataset.pi) { const r = rows[b.dataset.pi]; postIncomeDialog({ ref: key === "repairs" ? "JC-" + String(r.id).padStart(4, "0") : r.job_no }); }
     if (b.dataset.pay) { const r = rows[b.dataset.pay]; mpayDialog(def.mpay === "repair"
       ? { phone: r.contact, amount: Math.max(0, Math.floor(r.balance_due || 0)) || "", ref: "JC-" + String(r.id).padStart(4, "0"), purpose: "Repair payment", auto: true, name: r.customer_name }
@@ -523,6 +528,55 @@ async function ordersPage() {
     const o = e.target.closest("[data-open]"); if (o) orderDialog(rows.find(r => String(r.id) === o.dataset.open), by[o.dataset.open] || []);
   };
 }
+// a payment the customer made to the till (or in cash / at the bank) that nobody was prompted for: it counts in Income today
+function orderPayDialog(o) {
+  const no = orderNo(o.id), bal = Math.max(Number(o.total) - Number(o.paid), 0), f = $("#dlgForm"), dlg = $("#dlg");
+  f.oninput = f.onchange = f.onclick = null;
+  f.innerHTML = `<h2>Record payment · ${no}</h2><p style="margin-top:0;color:var(--mut)">${esc(o.customer_name)} · total KES ${kes(o.total)} · paid so far KES ${kes(o.paid)} · <b>balance KES ${kes(bal)}</b>. The money shows in Income and on the dashboard today, and moves into the sale when you mark the order delivered or collected.</p>
+    <div class="grid"><label>How did they pay<select name="method"><option>Till</option><option>M-Pesa</option><option>Cash</option><option>Bank</option></select></label>
+    <label>Amount received (KES)<input name="amount" type="number" min="1" step="0.01" inputmode="decimal" value="${bal}" required></label>
+    <label class="full" id="pcode">M-Pesa code (or paste the whole M-Pesa message here)<input name="code" autocomplete="off" placeholder="SGH7K2L9XQ"></label>
+    <label>Date received<input name="date" type="date" value="${iso(new Date())}" max="${iso(new Date())}"></label><label>Note (optional)<input name="note" autocomplete="off"></label></div>
+    <div class="bar" style="margin-top:14px"><button class="btn" value="save">Record payment</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>`;
+  const el = f.elements, mp = () => { $("#pcode").style.display = ["Till", "M-Pesa"].includes(el.method.value) ? "" : "none"; };
+  mp();
+  f.onchange = e => { if (e.target.name === "method") mp(); };
+  f.oninput = e => { if (e.target.name === "code" && e.target.value.length > 14) { const p = parseMpesa(e.target.value); if (p.code) { e.target.value = p.code; if (p.amount && p.amount <= bal) el.amount.value = p.amount; } } };
+  f.onsubmit = async e => {
+    if (e.submitter.value !== "save") return; e.preventDefault();
+    const amt = Number(el.amount.value); if (!(amt > 0)) return toast("Enter the amount received.");
+    if (amt > bal) return toast("That is more than the balance of KES " + kes(bal) + ".");
+    const code = ["Till", "M-Pesa"].includes(el.method.value) ? el.code.value.trim() : "";
+    const r = await db.rpc("order_pay_record", { p_order: o.id, p_amount: amt, p_method: el.method.value, p_ref: code || null, p_date: el.date.value || null, p_note: el.note.value.trim() || null });
+    if (r.error) return toast(r.error.message);
+    dlg.close(); toast("Payment recorded"); route();
+  };
+  dlg.showModal();
+}
+// link a field job to a credit account, and bill all or part of it to that account
+function jobAccountDialog(j) {
+  const f = $("#dlgForm"), dlg = $("#dlg"), cur = j.account_id || "", bal = Math.max(Number(j.balance) || 0, 0), canBill = can("income.add") && can("accounts.edit");
+  const list = accounts.filter(a => a.active || String(a.id) === String(cur));
+  f.oninput = f.onchange = f.onclick = null;
+  f.innerHTML = `<h2>${esc(j.job_no)} · credit account</h2><p style="margin-top:0;color:var(--mut)">${esc(j.client_name)} · price KES ${kes(j.contract_price)} · already paid or billed KES ${kes(j.paid)} · <b>balance KES ${kes(bal)}</b>.</p>
+    <div class="grid"><label class="full">Credit account for this job<select name="account"><option value="">None (paid directly)</option>${list.map(a => `<option value="${a.id}" ${String(a.id) === String(cur) ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
+    ${canBill && cur && bal > 0 ? `<label>Bill to the account now (KES)<input name="amount" type="number" min="1" step="0.01" inputmode="decimal" value="${bal}"></label><label>Note (optional, shows on the statement)<input name="note" autocomplete="off" placeholder="e.g. stage 1"></label>` : ""}</div>
+    <div class="bar" style="margin-top:14px"><button class="btn" value="save">Save account</button>${canBill && cur && bal > 0 ? `<button class="btn" style="background:#12b76a" value="bill">Bill to account</button>` : ""}<button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>`;
+  f.onsubmit = async e => {
+    const act = e.submitter.value; if (act !== "save" && act !== "bill") return; e.preventDefault();
+    const el = f.elements, acc = el.account.value ? Number(el.account.value) : null;
+    if (act === "bill") {
+      if (String(acc || "") !== String(cur)) return toast("Save the account first, then bill.");
+      const amt = Number(el.amount.value); if (!(amt > 0) || amt > bal) return toast("Enter an amount up to KES " + kes(bal) + ".");
+      if (!confirm("Bill KES " + kes(amt) + " for " + j.job_no + " to " + acctName(acc) + "? It is added to what the account owes.")) return;
+      const r = await db.rpc("job_bill_account", { p_job: j.id, p_amount: amt, p_note: el.note.value.trim() || null, p_date: null }); if (r.error) return toast(r.error.message);
+      dlg.close(); toast("Billed to " + acctName(acc)); return route();
+    }
+    const r = await db.rpc("job_account_set", { p_job: j.id, p_account: acc }); if (r.error) return toast(r.error.message);
+    dlg.close(); toast("Saved"); route();
+  };
+  dlg.showModal();
+}
 function orderDialog(o, items) {
   const no = orderNo(o.id), flow = ORDER_FLOW[o.fulfil], done = ["Delivered", "Collected"].includes(o.status), canEdit = can("orders.edit");
   const bal = Math.max(Number(o.total) - Number(o.paid), 0), ph = String(o.phone || "").replace(/\D/g, "");
@@ -534,15 +588,18 @@ function orderDialog(o, items) {
     ${Number(o.deposit_due) > 0 ? `<div class="full"><span class="tag ${Number(o.paid) >= Number(o.deposit_due) ? "ok" : "imp"}">Deposit KES ${kes(o.deposit_due)} ${Number(o.paid) >= Number(o.deposit_due) ? "received" : "not yet received"}</span> You can confirm the order once the deposit is in.</div>` : ""}${Number(o.refunded) > 0 ? `<div class="full"><span class="tag">Refunded KES ${kes(o.refunded)}</span></div>` : ""}
     <label>Paid so far (KES) <small>(M-Pesa prompts add themselves; type cash you received)</small><input name="paid" type="number" min="0" step="1" value="${Number(o.paid)}" ${canEdit && !done ? "" : "disabled"}></label>
     <div style="align-self:end;padding-bottom:10px">${o.account_id ? `<b>Billed to credit account ACC-${String(o.account_id).padStart(4, "0")}</b>${o.lpo_no ? " · LPO " + esc(o.lpo_no) : ""}: nothing to collect. When you mark it ${o.fulfil === "pickup" ? "Collected" : "Delivered"} it is charged to the account.` : `Balance to collect: <b>${kes(bal)}</b> · ${o.pay_method === "mpesa_now" ? "customer chose M-Pesa now" : "customer pays on " + (o.fulfil === "pickup" ? "pickup" : "delivery")}`}</div>
+    ${canEdit && !o.account_id ? `<label class="full">Referral code (if an agent brought this customer)<input name="agent_code" value="" placeholder="Agent code" autocomplete="off" ${o.status === "Cancelled" ? "disabled" : ""}></label>` : ""}
     <label>Stage (customer sees this)<select name="status" ${dis}>${[...flow.slice(0, 1), ...ORDER_SIDE, ...flow.slice(1), "Cancelled"].map(s => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}</select></label>
     <label>Message to customer (shown on the tracking page)<input name="customer_note" value="${esc(o.customer_note || "")}" ${dis}></label>
     ${o.fulfil === "delivery" ? `<label>Rider / courier name<input name="courier" value="${esc(o.courier || "")}" ${dis}></label><label>Rider / courier phone<input name="courier_phone" value="${esc(o.courier_phone || "")}" ${dis}></label><label class="full">Courier reference / waybill (optional)<input name="tracking_ref" value="${esc(o.tracking_ref || "")}" ${dis}></label>` : ""}
     <label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="sms_optout" ${o.sms_optout ? "checked" : ""} style="width:auto" ${canEdit ? "" : "disabled"}> Do NOT send this customer SMS updates</label>
     ${done ? `<p class="full" style="color:var(--mut)">Delivered orders are final: the sale and stock were recorded on ${esc(o.delivered_on || "")}.</p>` : ""}</div>
     <div class="bar" style="margin-top:14px">${canEdit && !done ? `<button class="btn" value="save">Save</button>` : ""}${canEdit && !done && o.status !== "Cancelled" && (flow.indexOf(o.status) < flow.length - 1 || o.status === "Awaiting stock") ? `<button class="btn" style="background:#12b76a" value="next">Save and move to “${o.status === "Awaiting stock" ? "Confirmed" : flow[flow.indexOf(o.status) + 1]}”</button>` : ""}
-      ${can("mpay.use") && bal > 0 && o.status !== "Cancelled" ? `<button class="btn" type="button" id="opay" style="background:#12b76a">M-Pesa prompt</button>` : ""}<a class="btn wabtn" target="_blank" rel="noopener" href="https://wa.me/${ph.replace(/^0/, "254")}?text=${encodeURIComponent(`Hello ${String(o.customer_name).split(" ")[0]}, about your Franksomi order ${no}: ${trackUrl(no)}`)}">WhatsApp</a>
+      ${can("mpay.use") && bal > 0 && o.status !== "Cancelled" ? `<button class="btn" type="button" id="opay" style="background:#12b76a">M-Pesa prompt</button>` : ""}${canEdit && can("income.add") && !done && !o.account_id && bal > 0 && o.status !== "Cancelled" ? `<button class="btn" type="button" id="orecpay" style="background:#0d6eae">Record payment</button>` : ""}<a class="btn wabtn" target="_blank" rel="noopener" href="https://wa.me/${ph.replace(/^0/, "254")}?text=${encodeURIComponent(`Hello ${String(o.customer_name).split(" ")[0]}, about your Franksomi order ${no}: ${trackUrl(no)}`)}">WhatsApp</a>
       ${can("orders.refund") && !o.account_id && ["Delivered", "Collected", "Cancelled"].includes(o.status) && Number(o.paid) - Number(o.refunded || 0) > 0 ? `<button class="btn" type="button" id="orefund" style="background:#b54708">Refund / return</button>` : ""}${can("orders.delete") ? `<button class="btn warn" value="del" formnovalidate>Delete</button>` : ""}<button class="btn ghost" value="cancel" formnovalidate>Close</button></div>`;
   const dlg = $("#dlg"); const orf = $("#orefund"); if (orf) orf.onclick = () => refundDialog(o, items);
+  const orp = $("#orecpay"); if (orp) orp.onclick = () => { dlg.close(); orderPayDialog(o); };
+  let leadWas = ""; if (f.elements.agent_code) (async () => { try { const q = await db.from("lead_links").select("code").eq("source", "order").eq("source_id", o.id).limit(1), c = q && q.data && q.data[0] && q.data[0].code; if (c && f.isConnected) { f.elements.agent_code.value = c; leadWas = c; } } catch (_) { } })();
   const op = $("#opay"); if (op) op.onclick = () => { dlg.close(); mpayDialog({ phone: o.phone, amount: Math.floor(bal), ref: no, purpose: "Shop order " + no, auto: true, name: o.customer_name }); };
   f.onsubmit = async e => {
     const act = e.submitter && e.submitter.value; if (act === "cancel" || !act) return;
@@ -554,8 +611,11 @@ function orderDialog(o, items) {
     if (["Delivered", "Collected"].includes(status) && !confirm(`Mark ${no} as ${status.toLowerCase()}?\nThis records the sale, takes the items out of stock${Number(o.total) - paid > 0 ? `, and counts the unpaid KES ${kes(Number(o.total) - paid)} as cash received` : ""}. It cannot be undone.`)) return;
     const upd = { status, customer_note: el.customer_note.value.trim() || null, paid, sms_optout: el.sms_optout.checked };
     if (el.courier) { upd.courier = el.courier.value.trim() || null; upd.courier_phone = el.courier_phone.value.trim() || null; upd.tracking_ref = el.tracking_ref.value.trim() || null; }
+    const lc = el.agent_code ? el.agent_code.value.trim().toUpperCase().replace(/\s+/g, "") : "";
+    if (el.agent_code && lc !== leadWas) { const ck = lc ? await db.rpc("agent_code_ok", { p_code: lc }) : { data: true }; if (ck.error || !ck.data) return toast("The referral code " + lc + " is not an active agent code."); }
     const r = await db.from("shop_orders").update(upd).eq("id", o.id).select("id"); if (r.error) return toast(r.error.message);
     if (!r.data || !r.data.length) return toast("You can't change this order.");
+    if (el.agent_code && lc !== leadWas) { const la = await db.rpc("lead_attach", { p_source: "order", p_id: o.id, p_code: lc || null, p_phone: null }); if (la.error) return toast(la.error.message); }
     dlg.close(); toast("Saved"); route();
   };
   dlg.showModal();
