@@ -2144,8 +2144,15 @@ $("#gateForm").onsubmit = async e => { e.preventDefault(); const f = e.target, m
   if (ok.error || ok.data !== true) return void (msg.textContent = "Your password was not saved. Please try again.");
   lastLoginPw = ""; start(); };
 $("#gateOut").onclick = async () => { await db.auth.signOut(); lastLoginPw = ""; start(); };
-$("#loginForm").onsubmit = async e => { e.preventDefault(); const f = e.target; const r = await db.auth.signInWithPassword({ email: f.email.value, password: f.password.value });
-  if (r.error) $("#loginMsg").textContent = "Wrong email or password."; else { $("#loginMsg").textContent = ""; lastLoginPw = f.password.value; try { localStorage.setItem("fk_last_active", String(Date.now())); } catch (_) {} start(); } };
+$("#loginForm").onsubmit = async e => { e.preventDefault(); const f = e.target, em = f.email.value.trim(); let used = f.password.value; let r = await db.auth.signInWithPassword({ email: em, password: used });
+  // a password copied from an SMS, WhatsApp or email often carries a space or line break on the end: try it cleaned up too
+  if (r.error && used !== used.trim() && used.trim()) { used = used.trim(); r = await db.auth.signInWithPassword({ email: em, password: used }); }
+  if (r.error) { const m = String(r.error.message || ""), st = Number(r.error.status || 0);
+    $("#loginMsg").textContent = /not confirmed/i.test(m) ? "This email has not been confirmed yet. Ask the owner to send you a new sign-in link."
+      : st === 429 || /rate limit|too many/i.test(m) ? "Too many tries. Wait a few minutes, then try again."
+      : /banned|disabled/i.test(m) ? "This login is switched off. Ask the owner."
+      : (st >= 500 || /fetch|network|failed to|timeout/i.test(m)) ? "Could not reach the server. Check the internet and try again."
+      : "Wrong email or password. Type the temporary password exactly as it was sent, with no spaces."; } else { $("#loginMsg").textContent = ""; lastLoginPw = used; try { localStorage.setItem("fk_last_active", String(Date.now())); } catch (_) {} start(); } };
 $("#logout").onclick = async () => { if (window.IDLE) IDLE.stop(); clearInterval(window.__beat); await db.auth.signOut(); location.hash = ""; start(); };
 // a sign-in link that is expired or already used comes back with an error in the address
 if (/error_description|otp_expired|access_denied/.test(location.hash)) { $("#loginMsg").textContent = "That sign-in link has expired or was already used. Ask the owner to send you a new one."; history.replaceState(null, "", location.pathname); }
