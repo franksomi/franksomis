@@ -563,6 +563,20 @@ function orderPayDialog(o) {
   dlg.showModal();
 }
 // link a field job to a credit account, and bill all or part of it to that account
+function quoteAccountDialog(q, after) {
+  const f = $("#dlgForm"), dlg = $("#dlg"), cur = q.account_id || "", list = accounts.filter(a => a.active || String(a.id) === String(cur));
+  f.oninput = f.onchange = f.onclick = null;
+  f.innerHTML = `<h2>${esc(docNo(q))} · credit account</h2><p style="margin-top:0;color:var(--mut)">${esc(q.customer)} · KES ${kes(docTotals(q).total)}. Linking puts this quotation on the customer's account page so they can view and accept it there. It records no charge and changes nothing on the quotation itself.</p>
+    <div class="grid"><label class="full">Credit account<select name="account"><option value="">None</option>${list.map(a => `<option value="${a.id}" ${String(a.id) === String(cur) ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label></div>
+    <div class="bar" style="margin-top:14px"><button class="btn" value="save">Save</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>`;
+  f.onsubmit = async e => {
+    if (e.submitter.value !== "save") return; e.preventDefault();
+    const acc = f.elements.account.value ? Number(f.elements.account.value) : null;
+    const x = await db.rpc("doc_set_quote_account", { p_id: q.id, p_account: acc }); if (x.error) return toast(x.error.message);
+    dlg.close(); toast(acc ? `${docNo(q)} is now linked to ${acctName(acc)}` : `${docNo(q)} is no longer linked to an account`); if (after) await after(); else route();
+  };
+  dlg.showModal();
+}
 function jobAccountDialog(j) {
   const f = $("#dlgForm"), dlg = $("#dlg"), cur = j.account_id || "", bal = Math.max(Number(j.balance) || 0, 0), canBill = can("income.add") && can("accounts.edit");
   const list = accounts.filter(a => a.active || String(a.id) === String(cur));
@@ -1022,6 +1036,7 @@ async function docsPage() {
       if (r.doc_type === "Invoice" && can("docs.void")) b.push(`<button class="btn sm warn" data-cx="${i}">Cancel with credit note</button>`);
       else if (can("docs.void") && !["Invoice", "Credit note"].includes(r.doc_type)) b.push(`<button class="btn sm warn" data-vd="${i}">Void</button>`);
     }
+    if (r.doc_type === "Quotation" && st !== "Void" && can("docs.issue")) b.push(`<button class="btn sm ghost" data-qa="${i}" title="Choose which credit account this quotation belongs to">${r.account_id ? "Account" : "Link account"}</button>`);
     if (r.doc_type === "Quotation" && st === "Issued" && can("docs.issue") && (r.quote_state || isImp(r))) b.push(`<button class="btn sm ghost" data-qs="${i}">Quote status</button>`);
     if (["Quotation", "Invoice"].includes(r.doc_type) && !isImp(r) && st !== "Void" && can("costs.view")) b.push(`<button class="btn sm ghost" data-mg="${i}">Margin</button>`);
     if (r.doc_type === "Quotation" && st !== "Void" && v19 && can("docs.add")) b.push(`<button class="btn sm ghost" data-cv="${i}">Convert to invoice</button>`);
@@ -1032,7 +1047,7 @@ async function docsPage() {
   const draw = () => {
     const q = flt.q.toLowerCase();
     view = all.filter(r => (!flt.type || r.doc_type === flt.type) && (!flt.st || (flt.st === "Imported" ? isImp(r) : flt.st === "Unpaid" ? !!bal[r.id] && bal[r.id].status !== "Paid" && !isImp(r) : docSt(r) === flt.st)) && (!q || [docNo(r), r.customer, r.lpo_no, r.reference, r.etims_no, r.project].join(" ").toLowerCase().includes(q)));
-    $("#tb").innerHTML = view.slice(0, 300).map((r, i) => `<tr class="${docSt(r) === "Void" ? "low" : ""}"><td><b>${esc(docNo(r))}</b>${(r.revision || 1) > 1 ? ` <small>rev ${r.revision}</small>` : ""}</td><td>${esc(r.doc_type)}</td><td>${stTag(r)}</td><td>${esc(r.doc_date || "—")}</td><td>${esc(r.customer)}${r.lpo_no ? `<br><small>LPO ${esc(r.lpo_no)}</small>` : ""}</td>
+    $("#tb").innerHTML = view.slice(0, 300).map((r, i) => `<tr class="${docSt(r) === "Void" ? "low" : ""}"><td><b>${esc(docNo(r))}</b>${(r.revision || 1) > 1 ? ` <small>rev ${r.revision}</small>` : ""}</td><td>${esc(r.doc_type)}</td><td>${stTag(r)}</td><td>${esc(r.doc_date || "—")}</td><td>${esc(r.customer)}${r.doc_type === "Quotation" && r.account_id ? `<br><small>Account: ${esc(acctName(r.account_id))}</small>` : ""}${r.lpo_no ? `<br><small>LPO ${esc(r.lpo_no)}</small>` : ""}</td>
       <td class="n">${["Delivery note"].includes(r.doc_type) ? "" : kes(docTotals(r).total)}</td><td>${etTag(r)}</td><td class="acts">${btns(r, i)}</td></tr>`).join("") || `<tr><td colspan="8">No documents match.</td></tr>`;
     $("#cnt").textContent = view.length > 300 ? `Showing 300 of ${view.length}. Use the search to narrow it.` : `${view.length} document(s)`;
   };
@@ -1060,6 +1075,7 @@ async function docsPage() {
     else if (D.rev) docForm(row("rev"), { revise: true });
     else if (D.et) etimsDialog(row("et"));
     else if (D.qs) quoteDialog(row("qs"), docsPage);
+    else if (D.qa) quoteAccountDialog(row("qa"), docsPage);
     else if (D.mg) marginDialog("document", row("mg"));
     else if (D.dn) { const r = row("dn"); const x = await rpc("doc_delivery_note", { p_invoice: r.id }); if (x) { await docsPage(); const nd = (await db.from("documents").select("*").eq("id", x.id)).data; dnForm(Array.isArray(nd) ? nd[0] : nd); } }
     else if (D.cx) reasonDialog(row("cx"), "Cancel invoice with a credit note", "This issues a credit note for the whole invoice and marks the invoice void. If it was charged to a credit account the balance is reversed. This cannot be undone.", "doc_cancel_invoice", "Cancel invoice", x => "Credit note " + x.credit_note + " issued");
