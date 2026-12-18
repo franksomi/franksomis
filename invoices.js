@@ -54,6 +54,32 @@ async function invPaymentsDialog(b, after) {
   $("#dlg").showModal();
 }
 
+
+// v63: match ONE account payment to the invoices the user picks (amounts typed per invoice)
+async function ivMatchDialog(accId, accName, all, after) {
+  const r = await db.rpc("invoice_unmatched_payments", { p_account: accId });
+  if (r.error) return toast(r.error.message);
+  const pays = r.data || [], inv = all.filter(b => b.account_id === accId && Number(b.balance) > 0.005).sort((x, y) => String(x.doc_date).localeCompare(String(y.doc_date)) || x.id - y.id);
+  if (!pays.length || !inv.length) return toast("Nothing to match on this account");
+  const f = $("#dlgForm");
+  f.innerHTML = `<h2>Match a payment – ${esc(accName)}</h2>
+    <p style="margin-top:0;color:var(--mut)">Pick the payment, then type how much of it pays each invoice. Nothing else is touched and no new money is recorded.</p>
+    <label>Payment<select name="pay">${pays.map(p => `<option value="${p.entry_id}" data-left="${Number(p.left_)}">${esc(p.entry_date)} · ${esc(p.method || "")} ${esc(p.mpesa_ref || "")} · KES ${kes(p.received)} · KES ${kes(p.left_)} not yet matched</option>`).join("")}</select></label>
+    <div class="wrap" style="margin-top:8px"><table><thead><tr><th>Invoice</th><th>Date</th><th class="n">Left to pay</th><th class="n">Apply (KES)</th></tr></thead><tbody>${inv.map(b => `<tr><td><b>${esc(b.doc_no)}</b></td><td>${esc(b.doc_date || "")}</td><td class="n">${kes(b.balance)}</td><td class="n"><input data-doc="${b.id}" data-max="${Number(b.balance)}" type="number" min="0" max="${Number(b.balance)}" step="0.01" style="width:120px;text-align:right"></td></tr>`).join("")}</tbody></table></div>
+    <p id="mmSum" style="margin:8px 0"></p>
+    <div class="bar" style="margin-top:10px"><button class="btn" value="save">Match payment</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>`;
+  const ins = () => [...f.querySelectorAll("input[data-doc]")], left = () => Number(f.elements.pay.selectedOptions[0].dataset.left);
+  const upd = () => { const tot = ins().reduce((s, i) => s + (Number(i.value) || 0), 0), l = left(), bad = tot > l + 0.005;
+    $("#mmSum").innerHTML = `Applying <b>KES ${kes(tot)}</b> of KES ${kes(l)} · <span style="color:${bad ? "#b42318" : "inherit"}">${bad ? "more than this payment" : "KES " + kes(l - tot) + " stays unmatched"}</span>`; };
+  f.querySelectorAll("input[data-doc]").forEach(i => i.oninput = upd); f.elements.pay.onchange = upd; upd();
+  f.onsubmit = async e => { if (e.submitter.value !== "save") return; e.preventDefault();
+    const alloc = ins().filter(i => Number(i.value) > 0).map(i => ({ doc_id: Number(i.dataset.doc), amount: Number(i.value) }));
+    if (!alloc.length) return toast("Type an amount against at least one invoice");
+    const x = await db.rpc("invoice_match_payment", { p_entry: Number(f.elements.pay.value), p_alloc: alloc }); if (x.error) return toast(x.error.message);
+    $("#dlg").close(); toast(`Matched KES ${kes(x.data.amount)} to ${x.data.invoices} invoice(s)`); after(); };
+  $("#dlg").showModal();
+}
+
 async function unpaidPage() {
   const st = { q: "", s: "", imp: false, acc: "" };
   let all = [], un = [];
@@ -73,7 +99,7 @@ async function unpaidPage() {
     $("#uc").innerHTML = `<div class="cards"><div class="card"><small>Owed to us on invoices</small><b>KES ${kes(t.owed)}</b><br><small>${t.n} invoice(s)${t.part ? `, ${t.part} part paid` : ""}</small></div>
       <div class="card"><small>Older than 30 days</small><b style="color:${t.old ? "#b42318" : "inherit"}">KES ${kes(t.old)}</b><br><small>${t.oldest ? `oldest is ${t.oldest} days` : "nothing outstanding"}</small></div></div>${agingBar(open())}
       ${un.length ? `<div class="card" style="margin:12px 0;border-left:4px solid #f79009"><b>Payments not yet tied to an invoice</b><br><small>These credit accounts have payments on their statement while invoices are still open. Match them to settle the oldest invoices first (no new money is recorded).</small>
-        <table style="margin-top:6px"><tbody>${un.map(u => `<tr><td>${esc(u.account_name)}</td><td class="n">KES ${kes(u.unmatched)} paid</td><td>${u.open_invoices} open invoice(s), KES ${kes(u.open_balance)}</td><td><button class="btn sm" data-m="${u.account_id}">Match to invoices</button></td></tr>`).join("")}</tbody></table></div>` : ""}`;
+        <table style="margin-top:6px"><tbody>${un.map(u => `<tr><td>${esc(u.account_name)}</td><td class="n">KES ${kes(u.unmatched)} paid</td><td>${u.open_invoices} open invoice(s), KES ${kes(u.open_balance)}</td><td><button class="btn sm" data-c="${u.account_id}" data-n="${esc(u.account_name)}">Choose invoices…</button> <button class="btn sm ghost" data-m="${u.account_id}">Match oldest first</button></td></tr>`).join("")}</tbody></table></div>` : ""}`;
     $("#ub").innerHTML = rows.map((b, i) => `<tr><td><b>${esc(b.doc_no)}</b>${b.origin === "import" ? ` <span class="tag imp">Imported</span>` : ""}${b.opened ? ` <span class="tag ok">On account</span>` : ""}</td><td>${esc(b.doc_date || "")}</td><td>${esc(b.customer || "")}${b.account_name ? `<br><small>Account: ${esc(b.account_name)}</small>` : ""}${b.lpo_no ? `<br><small>LPO ${esc(b.lpo_no)}</small>` : ""}</td>
       <td class="n">${kes(b.total)}</td><td class="n">${kes(Number(b.paid) + Number(b.paid_before))}</td><td class="n"><b>${kes(b.balance)}</b></td><td>${b.age_days} d</td><td><span class="tag ${b.status === "Part paid" ? "draft" : "bad"}">${b.status}</span></td>
       <td class="acts">${can("docs.view") && can(b.account_id ? "accounts.edit" : "income.add") ? `<button class="btn sm" data-pay="${i}">Record payment</button>` : ""} ${Number(b.paid) > 0 ? `<button class="btn sm ghost" data-pl="${i}">Payments</button>` : ""} ${b.charged === false && Number(b.paid) === 0 && can("accounts.edit") ? `<button class="btn sm ghost" data-ch="${i}">Charge to account</button>` : ""} ${b.opened && can("docs.void") && can("accounts.edit") ? `<button class="btn sm ghost" data-un="${i}">Take off account</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="9">Nothing matches — no unpaid invoices here.</td></tr>`;
@@ -96,7 +122,7 @@ async function unpaidPage() {
     else if (D.ch) invChargeDialog(draw.rows[D.ch], again);
     else if (D.un) { const r = draw.rows[D.un]; if (!confirm(`Take ${r.doc_no} off the account? The charge is removed from the statement and the invoice goes back as it was.`)) return;
       db.rpc("invoice_charge_old_undo", { p_doc: r.id }).then(x => { if (x.error) return toast(x.error.message); toast(`${x.data.doc_no} taken off the account`); again(); }); } };
-  $("#uc").onclick = async e => { const b = e.target.closest("button[data-m]"); if (!b) return;
+  $("#uc").onclick = async e => { const c = e.target.closest("button[data-c]"); if (c) return ivMatchDialog(Number(c.dataset.c), c.dataset.n, all, again); const b = e.target.closest("button[data-m]"); if (!b) return;
     if (!confirm("Match this account's earlier payments to its open invoices, oldest first? No new money is recorded; you can undo a match from the invoice's Payments button.")) return;
     const x = await db.rpc("invoice_match", { p_account: Number(b.dataset.m) }); if (x.error) return toast(x.error.message); toast(x.data.matched ? `Matched ${x.data.matched} payment(s), KES ${kes(x.data.amount)}` : "Nothing to match"); again(); };
   $("#up").onclick = () => { const rows = shown(), t = totals(rows);
