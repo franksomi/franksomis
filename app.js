@@ -55,7 +55,7 @@ const T = {
       ["shop_title", "Shop name (leave empty to use the description)", "text"], ["shop_brand", "Brand", "text"], ["shop_category_id", "Shop category (set up under Shop categories)", "shopcat"], ["shop_image", "Main photo (web address, or choose a file to upload)", "image", { full: 1 }],
       ["shop_images", "More photos (up to 6, one web address per line; choose files to add them)", "gallery", { full: 1 }], ["shop_desc", "Shop description (one or two sentences)", "text", { full: 1 }], ["shop_specs", "Specifications (one per line, like  Power: 20W)", "textarea", { full: 1 }]] },
   jobs: { title: "Field Jobs", view: "v_jobs", perm: "jobs", table: "field_jobs", order: "id", print: "fieldcard", mpay: "job", margin: 1,
-    cols: [["job_no", "Job No.", "cp"], ["started_on", "Started"], ["client_name", "Client"], ["site", "Site"], ["job_type", "Type"], ["contract_price", "Price", "n"], ["paid", "Paid", "n"], ["balance", "Balance", "n"], ["account_id", "Account", "acct"], ["job_profit", "Job profit", "n", "owner"], ["status", "Stage", "tag"]],
+    cols: [["job_no", "Job No.", "cp"], ["started_on", "Started"], ["client_name", "Client"], ["site", "Site"], ["job_type", "Type"], ["contract_price", "Price", "n"], ["paid", "Paid", "n"], ["balance", "Balance", "n"], ["account_id", "Account", "acct"], ["job_profit", "Job profit", "n", "owner"], ["signed_by", "Client sign-off"], ["status", "Stage", "tag"]],
     fields: [["started_on", "Date started", "date", { today: 1 }], ["client_name", "Client name", "text", { req: 1 }], ["contact", "Contact", "text"], ["site", "Site / location", "text"],
       ["job_type", "Job type", "select:Electrical installation,CCTV installation,Networking,Electrical repair,CCTV repair,Transport / logistics,Other"],
       ["contract_price", "Contract price (KES)", "number"], ["status", "Stage (customer sees this)", "select:Booked,Site visit,Quote sent,Waiting for materials,In progress,Testing,On hold,Completed", { def: "Booked" }], ["completed_on", "Date completed", "date"],
@@ -452,6 +452,10 @@ async function tablePage(key) {
     let jm = new Map(); try { const ja = await db.from("field_job_accounts").select("job_id,account_id"); jm = new Map(((ja && !ja.error && ja.data) || []).map(x => [x.job_id, x.account_id])); } catch (_) { }
     rows.forEach(r => { r.account_id = jm.get(r.id) || null; });
   }
+  if (key === "jobs") {   // client sign-off from the customer's account page (v59)
+    let sm = new Map(); try { const so = await db.from("field_job_signoffs").select("job_id,signed_name,signed_title,signed_at,note"); sm = new Map(((so && !so.error && so.data) || []).map(x => [x.job_id, x])); } catch (_) { }
+    rows.forEach(r => { const x = sm.get(r.id); r.signed_by = x ? x.signed_name : ""; r._so = x || null; });
+  }
   if (key === "repairs") {   // alternative contacts, shown beside the main contact
     const ac = await db.from("repair_contacts").select("*"), m = new Map(((ac.error ? [] : ac.data) || []).map(x => [x.repair_id, x]));
     rows.forEach(r => { const x = m.get(r.id); r.alt = x ? [x.alt_name, x.alt_phone].filter(Boolean).join(" ") : ""; r.alt_name = x?.alt_name || null; r.alt_phone = x?.alt_phone || null; });
@@ -465,7 +469,7 @@ async function tablePage(key) {
     if (t === "pay") return `<td>${v === "Split" ? `Cash ${kes(r.cash_amt)} + M-Pesa ${kes(r.mpesa_amt)}` : esc(v)}</td>`;
     if (t === "tag") return `<td><span class="tag ${v === "REORDER" || v === "In shop" ? "bad" : "ok"}">${esc(v)}</span></td>`;
     return `<td class="${t === "n" ? "n" : ""}">${t === "n" ? kes(v) : t === "dt" ? esc(String(v || "").replace("T", " ").slice(0, 16)) : t === "yn" ? (v ? "Yes" : "") : t === "acct" ? esc(acctName(v)) : esc(v)}</td>`; }).join("")}
-    <td>${pm(def, "edit") ? `<button class="btn sm" data-edit="${i}">Edit</button>` : ""} ${def.print ? `<button class="btn sm pbtn" data-print="${i}">Print card</button>` : ""}${key === "sales" && r.receipt_no ? `<button class="btn sm ghost" data-rcpt="${i}">Receipt</button>` : ""}
+    <td>${pm(def, "edit") ? `<button class="btn sm" data-edit="${i}">Edit</button>` : ""} ${def.print ? `<button class="btn sm pbtn" data-print="${i}">Print card</button>` : ""}${key === "jobs" && r._so && can("jobs.edit") ? `<button class="btn sm ghost" data-sc="${i}" title="Remove the customer's signature from this job">Clear sign-off</button>` : ""}${key === "sales" && r.receipt_no ? `<button class="btn sm ghost" data-rcpt="${i}">Receipt</button>` : ""}
     ${def.margin && can("costs.view") ? `<button class="btn sm ghost" data-mg="${i}">Margin</button>` : ""}${((key === "repairs" && ["Ready for collection", "Collected"].includes(r.stage) && Number(r.balance_due) > 0) || (key === "jobs" && r.status === "Completed" && Number(r.balance) > 0)) && can("income.add") ? `<button class="btn sm" style="background:#12b76a" data-pi="${i}">Post income</button>` : ""}${key === "jobs" && can("accounts.view") && can("jobs.edit") ? `<button class="btn sm ghost" data-ja="${i}">${r.account_id ? "Bill to account" : "Credit account"}</button>` : ""}${key === "jobs" && r.status === "Completed" && can("projects.manage") ? `<button class="btn sm ghost" data-wp="${i}">Show on website</button>` : ""}${def.mpay && can("mpay.use") ? `<button class="btn sm" style="background:#12b76a" data-pay="${i}">M-Pesa</button>` : ""}${def.mpay === "repair" ? ` <button class="btn sm wabtn" data-wa="${i}">Send tracking link</button>` : ""}
     ${stk && r.category === "Stock purchase" ? (stk.has(r.id) ? `<button class="btn sm ghost" data-stku="${i}" title="Take this purchase back out of the inventory">In stock · Undo</button>` : `<button class="btn sm ghost" data-stk="${i}">Post to stock</button>`) : ""}
     ${pm(def, "delete") ? `<button class="btn sm warn" data-del="${i}">Delete</button>` : ""}</td></tr>`).join("");
@@ -489,6 +493,7 @@ async function tablePage(key) {
     if (b.dataset.mg) marginDialog("field_job", rows[b.dataset.mg]);
     if (b.dataset.wp) projectDialog(rows[b.dataset.wp], null);
     if (b.dataset.ja) { jobAccountDialog(rows[b.dataset.ja]); return; }
+    if (b.dataset.sc) { const jr = rows[b.dataset.sc]; if (!confirm(`Remove the sign-off of ${jr._so.signed_name} from ${jr.job_no}? The customer will be able to sign again.`)) return; const x = await db.rpc("job_signoff_clear", { p_job: jr.id }); if (x.error) return toast(x.error.message); toast("Sign-off removed"); route(); return; }
     if (b.dataset.pi) { const r = rows[b.dataset.pi]; postIncomeDialog({ ref: key === "repairs" ? "JC-" + String(r.id).padStart(4, "0") : r.job_no }); }
     if (b.dataset.pay) { const r = rows[b.dataset.pay]; mpayDialog(def.mpay === "repair"
       ? { phone: r.contact, amount: Math.max(0, Math.floor(r.balance_due || 0)) || "", ref: "JC-" + String(r.id).padStart(4, "0"), purpose: "Repair payment", auto: true, name: r.customer_name }
@@ -1672,7 +1677,7 @@ function printCard(kind, r) {
     `<div class="box">Site survey: Cameras ___ DVR/NVR [ ] Hard disk ___ TB | Points ___ DB/breaker [ ] Earthing [ ]<br>Materials / equipment: <br><br><br>Technician(s): __________ Vehicle / transport: __________</div>
      <p><b>Track your job online:</b> ${esc(portalUrl(r.job_no))} &nbsp;(Job No <b>${esc(r.job_no)}</b> + the phone number you gave us)</p>
      <div class="box"><b>Terms</b><br>1. The price covers the scope above; extra work is quoted first.<br>2. A deposit is required before materials are bought; balance due on completion.<br>3. Client provides safe access, power and permissions.<br>4. 30-day workmanship warranty; excludes misuse, power surges, tampering and theft.</div>
-     <p>Client signature / date: ______________________ &nbsp; Technician: ______________________</p>
+     ${r._so ? `<div class="box"><b>Work accepted and signed off by the client</b><br>Signed by: <b>${esc(r._so.signed_name)}</b>${r._so.signed_title ? ", " + esc(r._so.signed_title) : ""} &nbsp; Date: <b>${esc(String(r._so.signed_at || "").replace("T", " ").slice(0, 16))}</b> (on the customer account page)${r._so.note ? `<br>Comment: ${esc(r._so.note)}` : ""}</div>` : `<p>Client signature / date: ______________________ &nbsp; Technician: ______________________</p>`}
      <p style="text-align:center;color:#555">✂ - - - - - - - - - - - - - tear off here - - - - - - - - - - - - -</p>
      <div class="box"><img src="logo.png" alt="" height="22" style="vertical-align:middle;margin-right:6px"><b>CLIENT RECEIPT — ${SHOP.name}</b> &nbsp; Job No: <b>${esc(r.job_no)}</b><br>Client: ${esc(r.client_name)} &nbsp; Job type: ${esc(r.job_type)}<br>Site: ${esc(r.site)} &nbsp; Contract price: KES ${kes(r.contract_price)}<br>
      Deposit received (KES): ____________ &nbsp; Received by: ____________<br><small>Keep this slip. It confirms your booking and any deposit paid.</small></div>`;

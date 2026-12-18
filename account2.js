@@ -11,6 +11,7 @@
   var msg = function (el, t, k) { el.className = "msg" + (k ? " " + k : ""); el.textContent = t; };
   var ERR = { locked: "Too many wrong tries. Please wait an hour, or call the shop.", not_found: "We could not confirm your account. Please sign in again.", inactive: "Your account is switched off. Please call the shop.", phone: "We need a valid phone number on your account. Please call the shop.",
     too_many: "Too many requests just now. Please try again in a while, or call the shop.", subject: "Please write a short subject (at least 3 letters).", details: "Please describe what you need.", no_quote: "That quotation could not be found.", stock: "There is not enough stock of one item. Reduce the quantity.", gone: "One of the items is no longer available.", zone: "Choose a delivery area.", address: "Enter the delivery address.", no_items: "Add at least one item.", bad_qty: "Check the quantities (1 to 20 each)." };
+  ERR.no_job = "We could not find that job card on your account."; ERR.not_complete = "This job is not marked complete yet, so it cannot be signed."; ERR.already = "This job card has already been signed."; ERR.name = "Please type the name of the person signing (at least 2 letters).";
   var why = function (r) { return r && ERR[r.error] ? ERR[r.error] : "Something went wrong. Please try again, or call the shop on " + WEB.W.phone + "."; };
 
   function qHtml(d) {
@@ -84,9 +85,64 @@
       setTimeout(function () { S.H.reload(); }, 1800);
     });
   }
+
+  // ---- field job cards (v59): see the jobs linked to this account, sign the finished work, download the card
+  var J = { list: null, err: null };
+  var jTag = function (j) { return j.signoff ? tag("Signed", "ok") : j.status === "Completed" ? tag("Waiting for your signature", "warn") : tag(j.status || "In progress", "off"); };
+  function jobHtml(j) {
+    var s = j.signoff, info = [["Client", j.client_name], ["Site / location", j.site], ["Job type", j.job_type], ["Date started", j.started_on], ["Date completed", j.completed_on], ["Status", j.status], ["Scope of work", j.scope], ["Contract price (KES)", Number(j.contract_price) > 0 ? n2(j.contract_price) : ""]].filter(function (x) { return x[1]; }).map(function (x) { return "<tr><th align=\"left\" style=\"width:34%\">" + E(x[0]) + "</th><td>" + E(x[1]) + "</td></tr>"; }).join("");
+    var ups = (j.updates || []).filter(function (u) { return u.stage || u.note; }).slice(0, 12).map(function (u) { return "<tr><td>" + E(String(u.at || "").replace("T", " ").slice(0, 10)) + "</td><td>" + E(u.stage || "") + "</td><td>" + E(u.note || "") + "</td></tr>"; }).join("");
+    var sig = s ? '<div class="box" style="margin-top:14px;border:1px solid #888;padding:10px"><b>Work accepted and signed off</b><br>Signed by: <b>' + E(s.name) + "</b>" + (s.title ? ", " + E(s.title) : "") + "<br>Date: <b>" + E(String(s.at || "").replace("T", " ").slice(0, 16)) + "</b> (signed on the customer account page)" + (s.note ? "<br>Comment: " + E(s.note) : "") + "</div>"
+      : '<p style="margin-top:22px">Client name / signature / date: ______________________________________ &nbsp; Franksomi technician: ____________________</p>';
+    return S.H.shell("FIELD JOB CARD", j.job_no, "<table>" + info + "</table>" + (ups ? '<h4 style="margin:14px 0 4px">Progress</h4><table><thead><tr><th>Date</th><th>Stage</th><th>Note</th></tr></thead><tbody>' + ups + "</tbody></table>" : "") + sig);
+  }
+  function jobsSection() {
+    var l = J.list;
+    var head = '<h3 id="s-jobs" style="margin-top:34px">Field job cards</h3>';
+    if (J.err) return head + '<p style="color:var(--mut)">We could not load your job cards just now. Please refresh in a moment.</p>';
+    if (l === null) return head + '<p style="color:var(--mut)">Loading…</p>';
+    var wait = l.filter(function (j) { return j.status === "Completed" && !j.signoff; }).length;
+    return head + (wait ? '<p style="margin:0 0 10px"><b>' + wait + " finished job" + (wait > 1 ? "s are" : " is") + " waiting for your signature.</b> Open the job card and confirm the work.</p>" : "") +
+      table([["Job"], ["Site / type"], ["Started"], ["Completed"], ["Status"], [""]], l.map(function (j, i) {
+        return "<tr><td><b>" + E(j.job_no) + "</b></td><td>" + E(j.site || "") + "<br><small>" + E(j.job_type || "") + "</small></td><td>" + E(j.started_on || "") + "</td><td>" + E(j.completed_on || "") + "</td><td>" + jTag(j) + '</td><td style="white-space:nowrap">' +
+          '<button class="btn line" type="button" data-jv="' + i + '" style="color:var(--txt)">' + (j.status === "Completed" && !j.signoff ? "Review &amp; sign" : "View") + '</button> <button class="btn line" type="button" data-jd="' + i + '" style="color:var(--txt)">Download</button></td></tr>';
+      }), "No field job cards are linked to your account yet.") + '<div id="jBox"></div>';
+  }
+  function jobOpen(i) {
+    var j = J.list[i], box = $("#jBox"); if (!j) return;
+    var s = j.signoff;
+    var ups = (j.updates || []).slice(0, 8).map(function (u) { return "<li><b>" + E(u.stage || "") + "</b>" + (u.note ? " — " + E(u.note) : "") + " <small style=\"color:var(--mut)\">" + E(String(u.at || "").replace("T", " ").slice(0, 10)) + "</small></li>"; }).join("");
+    var html = '<div class="card" style="margin-top:14px"><h4 style="margin:0 0 6px">' + E(j.job_no) + " · " + E(j.job_type || "Field job") + "</h4><p style=\"margin:0 0 8px;color:var(--mut)\">" + E([j.site, j.started_on ? "started " + j.started_on : "", j.completed_on ? "completed " + j.completed_on : ""].filter(Boolean).join(" · ")) + "</p>" +
+      (j.scope ? "<p style=\"margin:0 0 8px\"><b>Scope of work:</b> " + E(j.scope) + "</p>" : "") + (Number(j.contract_price) > 0 ? "<p style=\"margin:0 0 8px\"><b>Contract price:</b> KES " + n2(j.contract_price) + "</p>" : "") + (ups ? "<ul style=\"margin:0 0 10px;padding-left:18px\">" + ups + "</ul>" : "");
+    if (s) html += '<p class="msg ok" style="display:block">Signed by <b>' + E(s.name) + "</b>" + (s.title ? ", " + E(s.title) : "") + " on " + E(String(s.at || "").replace("T", " ").slice(0, 16)) + ".</p>";
+    else if (j.status === "Completed") html += '<form id="jsF" autocomplete="off" data-i="' + i + '"><p style="margin:0 0 8px"><b>Confirm the work is complete.</b> By signing you confirm that the work described above was carried out and received.</p>' +
+      '<label>Your full name<input name="name" maxlength="80" required></label><label>Your title (optional)<input name="title" maxlength="80" placeholder="e.g. Administrator"></label><label>Comment (optional)<textarea name="note" maxlength="500" rows="2"></textarea></label>' +
+      '<label style="display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" name="ok" required style="width:auto;margin-top:4px"><span>I confirm this work is complete and I am allowed to sign for ' + E(S.D.account.name) + ".</span></label>" +
+      '<button class="btn" type="submit">Sign job card</button> <button class="btn line" type="button" id="jsNo" style="color:var(--txt)">Close</button><p class="msg" id="jsM" role="status"></p></form>';
+    else html += '<p style="color:var(--mut)">This job is still <b>' + E(j.status || "in progress") + "</b>. You can sign it once we mark it complete.</p><button class=\"btn line\" type=\"button\" id=\"jsNo\" style=\"color:var(--txt)\">Close</button>";
+    box.innerHTML = html + "</div>"; box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    var f = $("#jsF"); if (f) f.onsubmit = function (e) {
+      e.preventDefault(); var m = $("#jsM"), b = f.querySelector("button[type=submit]"); b.disabled = true; msg(m, "Signing…");
+      WEB.db.rpc("acct_job_sign", { p_acc: S.cur.acc, p_phone: S.cur.phone, p_job: j.job_no, p_name: f.name.value.trim(), p_title: f.title.value.trim() || null, p_note: f.note.value.trim() || null }).then(function (r) {
+        var d = r.data || {}; if (r.error || !d.ok) { b.disabled = false; return msg(m, why(d), "bad"); }
+        msg(m, "Signed. Thank you. You can download the signed card below.", "ok"); loadJobs(i);
+      });
+    };
+  }
+  function loadJobs(openIdx) {
+    WEB.db.rpc("acct_jobs", { p_acc: S.cur.acc, p_phone: S.cur.phone }).then(function (r) {
+      var d = r.data || {}; if (r.error || !d.ok) { J.err = true; J.list = []; } else { J.err = false; J.list = d.jobs || []; }
+      var keep = $("#jsM") && $("#jsM").textContent; $("#xj").innerHTML = jobsSection();
+      if (openIdx != null && J.list[openIdx]) { jobOpen(openIdx); if (keep) { var m = $("#jsM"); if (m) msg(m, keep, "ok"); } }
+    });
+  }
+
   function wire() {
     var root = $("#acct");
     root.onclick = function (e) {
+      var jv = e.target.closest("button[data-jv]"); if (jv) { jobOpen(Number(jv.dataset.jv)); return; }
+      var jd = e.target.closest("button[data-jd]"); if (jd) { var jj = J.list[Number(jd.dataset.jd)]; S.H.openPrint(jobHtml(jj), jj.job_no + " Field Job Card.pdf"); return; }
+      if (e.target.id === "jsNo") { $("#jBox").innerHTML = ""; return; }
       var p = e.target.closest("button[data-qp]"); if (p) { var d = S.D.quotes[p.dataset.qp]; S.H.openPrint(qHtml(d), d.doc_no + " Quotation.pdf"); return; }
       var a = e.target.closest("button[data-qa]"); if (a) { var q = S.D.quotes[a.dataset.qa]; $("#qaBox").innerHTML = '<div class="card" style="margin-top:12px"><b>Accept quotation ' + E(q.doc_no) + " (KES " + n2(q.total) + ')?</b><p style="margin:6px 0">We will be told straight away and will confirm and schedule the work. Add your LPO number if you have one.</p><label>LPO / reference (optional)<input id="qaLpo" maxlength="60"></label><button class="btn" id="qaGo" data-id="' + q.id + '" type="button">Yes, accept it</button> <button class="btn line" style="color:var(--txt)" id="qaNo" type="button">Not now</button><p class="msg" id="qaM" role="status"></p></div>'; $("#qaBox").scrollIntoView({ block: "nearest" }); return; }
       if (e.target.id === "qaNo") { $("#qaBox").innerHTML = ""; return; }
@@ -101,8 +157,8 @@
   window.AcctX = {
     show: function (D, cur, H) {
       S.D = D; S.cur = cur; S.H = H;
-      $("#xnav").innerHTML = '<a href="#s-quotes">Quotations</a><a href="#s-inv">Invoices</a><a href="#s-orders">Order from us</a><a href="#s-req">Ask for a quotation</a><a href="#s-st">Statement</a>';
-      $("#xq").innerHTML = quotes(); $("#xo").innerHTML = orders() + requests();
+      $("#xnav").innerHTML = '<a href="#s-quotes">Quotations</a><a href="#s-inv">Invoices</a><a href="#s-jobs">Job cards</a><a href="#s-orders">Order from us</a><a href="#s-req">Ask for a quotation</a><a href="#s-st">Statement</a>';
+      J.list = null; J.err = false; $("#xq").innerHTML = quotes() + '<div id="xj"></div>'; $("#xj").innerHTML = jobsSection(); loadJobs(); $("#xo").innerHTML = orders() + requests();
       $("#invSum").innerHTML = invoiceSummary(); orderForm(); wire();
     }, tag: payTag
   };
