@@ -28,7 +28,7 @@ const LEFT_WITH = ["SIM", "Memory card", "Battery", "Charger", "Case"], CONDITIO
 const T = {
   repairs: { title: "Repairs", view: "v_repairs", perm: "repairs", table: "repairs", order: "id", print: "jobcard", mpay: "repair",
     cols: [["id", "Job no.", "jc"], ["received_on", "Received"], ["customer_name", "Customer"], ["contact", "Contact"], ["alt", "Alt. contact"], ["item_type", "Item"], ["brand_model", "Brand / model"], ["fault", "Fault"],
-      ["stage", "Stage"], ["total_cost", "Total (KES)", "n"], ["balance_due", "Balance due", "n"], ["deposit_held", "Deposit held", "n"], ["status", "Status", "tag"]],
+      ["stage", "Stage"], ["total_cost", "Total (KES)", "n"], ["balance_due", "Balance due", "n"], ["deposit_held", "Deposit held", "n"], ["status", "Status", "tag"], ["outcome", "Outcome"]],
     fields: [["received_on", "Date received", "date", { today: 1 }], ["customer_name", "Customer name", "text", { req: 1 }], ["contact", "Contact", "text"],
       ["item_type", "Item type", "list:item_type"], ["brand_model", "Brand / model", "list:brand"], ["serial_no", "Serial no. / IMEI", "text"],
       ["stage", "Repair stage (customer sees this)", "select:Received,Diagnosing,Waiting for approval,Waiting for parts,Repairing,Testing,Ready for collection,Collected", { def: "Received" }], ["customer_note", "Message to customer (shown on the tracking page)", "text", { full: 1 }], ["sms_optout", "Do NOT send this customer SMS updates", "check"],
@@ -462,30 +462,45 @@ async function tablePage(key) {
     const ac = await db.from("repair_contacts").select("*"), m = new Map(((ac.error ? [] : ac.data) || []).map(x => [x.repair_id, x]));
     rows.forEach(r => { const x = m.get(r.id); r.alt = x ? [x.alt_name, x.alt_phone].filter(Boolean).join(" ") : ""; r.alt_name = x?.alt_name || null; r.alt_phone = x?.alt_phone || null; });
   }
+  let att = null, attHtml = "";
+  if (key === "repairs" && window.RS) {   // v62: summary and what needs attention
+    let last = {}; try { const ru = await db.from("repair_updates").select("repair_id,at").order("at", { ascending: false }).limit(4000); ((ru && !ru.error && ru.data) || []).forEach(x => { if (!last[x.repair_id]) last[x.repair_id] = x.at; }); } catch (_) { }
+    att = RS.analyse(rows, last); attHtml = RS.panelHtml(att, esc, kes, can("money.all") && can("repairs.edit"));
+  }
   window.__rows = rows;
   let stk = null; if (key === "expenses" && can("inventory.edit") && can("costs.view")) { stk = new Set(); try { const sp = await db.from("expense_stock").select("expense_id"); ((sp && sp.data) || []).forEach(x => stk.add(x.expense_id)); } catch (_) { stk = null; } }
   const cols = def.cols.filter(c => (c[3] !== "owner" || can("costs.view")) && (c[2] !== "acct" || can("accounts.view")));
   const head = cols.map(c => `<th>${esc(c[1])}</th>`).join("") + "<th></th>";
-  const body = rows.map((r, i) => `<tr class="${r.status === "REORDER" ? "low" : ""}">${cols.map(([k, , t]) => {
+  const body = rows.map((r, i) => `<tr class="${r.status === "REORDER" ? "low" : ""}${att && att.byId[r.id] && att.byId[r.id].sev !== "low" ? " attn-" + att.byId[r.id].sev : ""}"${att && att.byId[r.id] && att.byId[r.id].sev !== "low" ? ` title="${esc(att.byId[r.id].text)}"` : ""}>${cols.map(([k, , t]) => {
     const v = r[k]; if (t === "cp" || t === "jc") { const no = t === "jc" ? "JC-" + String(v).padStart(4, "0") : v; return `<td>${esc(no)}${no ? ` <button type="button" class="cp" data-cp="${esc(no)}" title="Copy ${esc(no)}" aria-label="Copy ${esc(no)}">⧉</button>` : ""}</td>`; }
     if (t === "pay") return `<td>${v === "Split" ? `Cash ${kes(r.cash_amt)} + M-Pesa ${kes(r.mpesa_amt)}` : esc(v)}</td>`;
     if (t === "tag") return `<td><span class="tag ${v === "REORDER" || v === "In shop" ? "bad" : "ok"}">${esc(v)}</span></td>`;
     return `<td class="${t === "n" ? "n" : ""}">${t === "n" ? kes(v) : t === "dt" ? esc(String(v || "").replace("T", " ").slice(0, 16)) : t === "yn" ? (v ? "Yes" : "") : t === "acct" ? esc(acctName(v)) : esc(v)}</td>`; }).join("")}
-    <td>${pm(def, "edit") ? `<button class="btn sm" data-edit="${i}">Edit</button>` : ""} ${def.print ? `<button class="btn sm pbtn" data-print="${i}">Print card</button>` : ""}${key === "jobs" && can("jobs.edit") && r.status === "Completed" && !r._ss ? `<button class="btn sm" data-ss="${i}" title="Sign this job card as the Franksomi technician">Sign card</button>` : ""}${key === "jobs" && r._ss && can("jobs.edit") ? `<button class="btn sm ghost" data-ssc="${i}" title="Remove the staff signature from this job">Clear staff sign</button>` : ""}${key === "jobs" && r._so && can("jobs.edit") ? `<button class="btn sm ghost" data-sc="${i}" title="Remove the customer's signature from this job">Clear sign-off</button>` : ""}${key === "sales" && r.receipt_no ? `<button class="btn sm ghost" data-rcpt="${i}">Receipt</button>` : ""}
+    <td>${pm(def, "edit") ? `<button class="btn sm" data-edit="${i}">Edit</button>` : ""} ${def.print ? `<button class="btn sm pbtn" data-print="${i}">Print card</button>` : ""}${key === "repairs" && can("money.all") && can("repairs.edit") && !r.outcome && (!r.returned_on || Number(r.balance_due) > 0) ? `<button class="btn sm ghost" data-ru="${i}" title="Not repaired and returned: stop charging for it">Returned unrepaired</button>` : ""}${key === "repairs" && r.outcome && can("money.all") ? `<button class="btn sm ghost" data-rux="${i}" title="Put the written-off charge back">Undo write-off</button>` : ""}${key === "jobs" && can("jobs.edit") && r.status === "Completed" && !r._ss ? `<button class="btn sm" data-ss="${i}" title="Sign this job card as the Franksomi technician">Sign card</button>` : ""}${key === "jobs" && r._ss && can("jobs.edit") ? `<button class="btn sm ghost" data-ssc="${i}" title="Remove the staff signature from this job">Clear staff sign</button>` : ""}${key === "jobs" && r._so && can("jobs.edit") ? `<button class="btn sm ghost" data-sc="${i}" title="Remove the customer's signature from this job">Clear sign-off</button>` : ""}${key === "sales" && r.receipt_no ? `<button class="btn sm ghost" data-rcpt="${i}">Receipt</button>` : ""}
     ${def.margin && can("costs.view") ? `<button class="btn sm ghost" data-mg="${i}">Margin</button>` : ""}${((key === "repairs" && ["Ready for collection", "Collected"].includes(r.stage) && Number(r.balance_due) > 0) || (key === "jobs" && r.status === "Completed" && Number(r.balance) > 0)) && can("income.add") ? `<button class="btn sm" style="background:#12b76a" data-pi="${i}">Post income</button>` : ""}${key === "jobs" && can("accounts.view") && can("jobs.edit") ? `<button class="btn sm ghost" data-ja="${i}">${r.account_id ? "Bill to account" : "Credit account"}</button>` : ""}${key === "jobs" && r.status === "Completed" && can("projects.manage") ? `<button class="btn sm ghost" data-wp="${i}">Show on website</button>` : ""}${def.mpay && can("mpay.use") ? `<button class="btn sm" style="background:#12b76a" data-pay="${i}">M-Pesa</button>` : ""}${def.mpay === "repair" ? ` <button class="btn sm wabtn" data-wa="${i}">Send tracking link</button>` : ""}
     ${stk && r.category === "Stock purchase" ? (stk.has(r.id) ? `<button class="btn sm ghost" data-stku="${i}" title="Take this purchase back out of the inventory">In stock · Undo</button>` : `<button class="btn sm ghost" data-stk="${i}">Post to stock</button>`) : ""}
     ${pm(def, "delete") ? `<button class="btn sm warn" data-del="${i}">Delete</button>` : ""}</td></tr>`).join("");
   if (def.quick) await refreshLookups();
   const quickBar = def.quick ? `<div class="bar" id="quick">${catalog.filter(c => c.active).map(c => `<button class="btn sm ghost" data-svc="${esc(c.name)}" title="KES ${c.default_price} per ${esc(c.unit)}">${esc(c.name.split(" (")[0])}</button>`).join("")}</div>` : "";
-  $("#view").innerHTML = `<h2>${esc(def.title)}</h2>${quickBar}<div class="bar">${pm(def, "add") ? `<button class="btn" id="add">+ New</button>` : ""}${key === "income" && can("income.add") ? `<button class="btn ghost" id="addsplit">+ From a repair or job (cash + M-Pesa)</button>` : ""}<input id="q" placeholder="Search…" style="max-width:260px"><span style="color:var(--mut)">${rows.length} rows</span></div>
+  $("#view").innerHTML = `<h2>${esc(def.title)}</h2>${attHtml}${quickBar}<div class="bar">${pm(def, "add") ? `<button class="btn" id="add">+ New</button>` : ""}${key === "income" && can("income.add") ? `<button class="btn ghost" id="addsplit">+ From a repair or job (cash + M-Pesa)</button>` : ""}<input id="q" placeholder="Search…" style="max-width:260px"><span style="color:var(--mut)">${rows.length} rows</span></div>
     <div class="wrap"><table><thead><tr>${head}</tr></thead><tbody id="tb">${body || `<tr><td colspan="99"><div class="empty">${BRAND.emptyArt(130)}Nothing yet. Press “+ New”.</div></td></tr>`}</tbody></table></div>`;
   if ($("#add")) $("#add").onclick = () => openForm(key);
   if ($("#addsplit")) $("#addsplit").onclick = () => postIncomeDialog({});
   const qk = $("#quick"); if (qk) qk.onclick = async e => { const b = e.target.closest("[data-svc]"); if (!b) return; await openForm(key); const sel = $("#dlgForm").elements.service; sel.value = b.dataset.svc; sel.onchange(); $("#dlgForm").elements.qty.value = 1; };
   $("#q").oninput = e => { const s = e.target.value.toLowerCase(); document.querySelectorAll("#tb tr").forEach(tr => tr.hidden = !tr.textContent.toLowerCase().includes(s)); };
+  const rsHandler = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.stg) { const q = $("#q"); q.value = b.dataset.stg; q.oninput({ target: q }); q.scrollIntoView({ block: "center" }); return; }
+    if (b.dataset.ao) { const r = rows.find(x => String(x.id) === b.dataset.ao); if (r) openForm(key, r); return; }
+    if (b.dataset.aw) { const r = rows.find(x => String(x.id) === b.dataset.aw); if (r) repairUnrepairedDialog(r); return; }
+    if (b.id === "attMore") { $("#view").querySelector(".rsum").outerHTML = RS.panelHtml(att, esc, kes, can("money.all") && can("repairs.edit"), 500); $("#view").querySelector(".rsum").onclick = rsHandler; }
+  };
+  if (att) $("#view").querySelector(".rsum").onclick = rsHandler;
   $("#tb").onclick = async e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.cp) return copyText(b.dataset.cp);
+    if (b.dataset.ru) return repairUnrepairedDialog(rows[b.dataset.ru]);
+    if (b.dataset.rux) { const rr = rows[b.dataset.rux]; if (!confirm(`Put the written-off charge of JC-${String(rr.id).padStart(4, "0")} back? Its balance becomes KES ${kes(Math.max(0, Number(rr.total_cost) - Number(rr.paid)))} again.`)) return; const x = await db.rpc("repair_outcome_clear", { p_id: rr.id }); if (x.error) return toast(x.error.message); toast("Write-off reversed"); return route(); }
     if (b.dataset.rcpt) return printSaleReceipt(rows[b.dataset.rcpt]);
     if (b.dataset.stk) return expenseStockDialog(rows[b.dataset.stk]);
     if (b.dataset.stku) { if (!confirm("Take this purchase back out of the inventory? Quantities and unit costs go back as they were.")) return; const x = await db.rpc("expense_stock_undo", { p_expense_id: rows[b.dataset.stku].id }); if (x.error) return toast(x.error.message); toast("Taken out of the inventory"); return route(); }
@@ -574,6 +589,24 @@ function quoteAccountDialog(q, after) {
     const acc = f.elements.account.value ? Number(f.elements.account.value) : null;
     const x = await db.rpc("doc_set_quote_account", { p_id: q.id, p_account: acc }); if (x.error) return toast(x.error.message);
     dlg.close(); toast(acc ? `${docNo(q)} is now linked to ${acctName(acc)}` : `${docNo(q)} is no longer linked to an account`); if (after) await after(); else route();
+  };
+  dlg.showModal();
+}
+function repairUnrepairedDialog(r) {
+  const f = $("#dlgForm"), dlg = $("#dlg"), no = "JC-" + String(r.id).padStart(4, "0"), total = Number(r.total_cost) || 0, paid = Number(r.paid) || 0, dep = Number(r.deposit_held) || 0;
+  f.oninput = f.onchange = f.onclick = null;
+  f.innerHTML = `<h2>${esc(no)} · returned unrepaired</h2><p style="margin-top:0;color:var(--mut)">${esc(r.customer_name)} · ${esc([r.item_type, r.brand_model].filter(Boolean).join(" "))}. Use this when the item could not be repaired and goes back to the customer. The repair is marked as returned and the charge stops being an unpaid balance.</p>
+    <div class="box" style="margin-bottom:10px">Charge on the job card: <b>KES ${kes(total)}</b>${paid ? ` · already paid: <b>KES ${kes(paid)}</b>` : ""}${dep ? ` · deposit held: <b>KES ${kes(dep)}</b>` : ""}</div>
+    <div class="grid"><label class="full">Charge to keep, such as a diagnosis or call-out fee (KES, 0 for none)<input name="keep" type="number" min="0" step="1" value="0"></label>
+    <label class="full">Why it was not repaired<input name="reason" maxlength="300" placeholder="e.g. board damaged beyond repair; customer declined the quote"></label></div>
+    <p id="ruPrev" style="margin:10px 0"></p>
+    <div class="bar" style="margin-top:6px"><button class="btn" value="go">Write off and return</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>`;
+  const prev = () => { const keep = Math.min(Math.max(Number(f.elements.keep.value) || 0, 0), total); $("#ruPrev").innerHTML = `Written off: <b>KES ${kes(total - keep)}</b>. Balance after: <b>KES ${kes(Math.max(keep - paid - Number(r.deposit_applied || 0), 0))}</b>.${dep ? ` The deposit of KES ${kes(dep)} stays held: refund it or apply it from the repair.` : ""}`; };
+  f.oninput = prev; prev();
+  f.onsubmit = async e => {
+    if (e.submitter.value !== "go") return; e.preventDefault();
+    const x = await db.rpc("repair_return_unrepaired", { p_id: r.id, p_keep: Number(f.elements.keep.value) || 0, p_reason: f.elements.reason.value.trim() || null }); if (x.error) return toast(x.error.message);
+    dlg.close(); toast(`${no} returned unrepaired. Written off KES ${kes(x.data && x.data.waived)}`); route();
   };
   dlg.showModal();
 }
